@@ -168,4 +168,16 @@ class ServiceTest {
         assertSame(created, trainings.findById(created.getId()));
         assertThrows(IllegalArgumentException.class, () -> trainings.create(null));
     }
+
+    @Test
+    void rejectsTrainerCreationWithoutChangingExistingCredentials() {
+        assertThrows(IllegalArgumentException.class, () -> trainers.create(null));
+        var original = trainers.create(trainer());
+        String username = original.getUsername();
+        String password = original.getPassword();
+        assertThrows(IllegalArgumentException.class, () -> trainers.create(original));
+        assertEquals(username, original.getUsername());
+        assertEquals(password, original.getPassword());
+        assertEquals(1, trainers.findAll().size());
+    }
 }
