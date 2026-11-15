@@ -1,0 +1,171 @@
+package com.epam.gym.service;
+
+import com.epam.gym.config.AppConfig;
+import com.epam.gym.model.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+
+import java.time.LocalDate;
+import java.util.NoSuchElementException;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ServiceTest {
+    private AnnotationConfigApplicationContext context;
+    private TraineeService trainees;
+    private TrainerService trainers;
+    private TrainingService trainings;
+
+    @BeforeEach
+    void setUp() {
+        context = new AnnotationConfigApplicationContext(AppConfig.class);
+        trainees = context.getBean(TraineeService.class);
+        trainers = context.getBean(TrainerService.class);
+        trainings = context.getBean(TrainingService.class);
+    }
+
+    @AfterEach
+    void tearDown() {
+        context.close();
+    }
+
+    private Trainee trainee() {
+        var profile = new Trainee();
+        profile.setFirstName("John");
+        profile.setLastName("Smith");
+        return profile;
+    }
+
+    private TrainingType type() {
+        var type = new TrainingType();
+        type.setName("Fitness");
+        return type;
+    }
+
+    private Trainer trainer() {
+        var profile = new Trainer();
+        profile.setFirstName("John");
+        profile.setLastName("Smith");
+        profile.setSpecialization(type());
+        return profile;
+    }
+
+    private Training training(Long traineeId, Long trainerId) {
+        var training = new Training();
+        training.setTraineeId(traineeId);
+        training.setTrainerId(trainerId);
+        training.setName("Morning workout");
+        training.setType(type());
+        training.setDate(LocalDate.now());
+        training.setDurationMinutes(60);
+        return training;
+    }
+
+    @Test
+    void generatesUniqueUsernamesAcrossBothProfileTypes() {
+        assertEquals("John.Smith", trainees.create(trainee()).getUsername());
+        assertEquals("John.Smith1", trainers.create(trainer()).getUsername());
+        assertEquals("John.Smith2", trainees.create(trainee()).getUsername());
+        assertEquals("John.Smith3", trainers.create(trainer()).getUsername());
+    }
+
+    @Test
+    void passwordsFollowLengthAndCharacterRulesAndReplaceCallerCredentials() {
+        for (int i = 0; i < 20; i++) {
+            var profile = trainee();
+            profile.setUsername("supplied");
+            profile.setPassword("supplied");
+            var created = trainees.create(profile);
+            assertTrue(created.getPassword().matches("[A-Za-z0-9]{10}"));
+            assertNotEquals("supplied", created.getUsername());
+        }
+        assertTrue(trainers.create(trainer()).getPassword().matches("[A-Za-z0-9]{10}"));
+    }
+
+    @Test
+    void traineeUpdatePreservesCredentialsAndSupportsDeletion() {
+        var original = trainees.create(trainee());
+        var update = trainee();
+        update.setUserId(original.getUserId());
+        update.setFirstName("Jane");
+        update.setPassword("replacement");
+        update.setUsername("replacement");
+        trainees.update(update);
+        assertEquals(original.getUsername(), update.getUsername());
+        assertEquals(original.getPassword(), update.getPassword());
+        assertEquals("Jane", trainees.findById(update.getUserId()).getFirstName());
+        assertEquals(1, trainees.findAll().size());
+        trainees.deleteById(update.getUserId());
+        assertTrue(trainees.findAll().isEmpty());
+        assertThrows(NoSuchElementException.class, () -> trainees.findById(update.getUserId()));
+        assertThrows(NoSuchElementException.class, () -> trainees.deleteById(update.getUserId()));
+    }
+
+    @Test
+    void trainerUpdatePreservesCredentials() {
+        var original = trainers.create(trainer());
+        var update = trainer();
+        update.setUserId(original.getUserId());
+        update.setLastName("Jones");
+        trainers.update(update);
+        assertEquals(original.getUsername(), update.getUsername());
+        assertEquals(original.getPassword(), update.getPassword());
+        assertEquals("Jones", trainers.findById(update.getUserId()).getLastName());
+        assertEquals(1, trainers.findAll().size());
+    }
+
+    @Test
+    void keepsBasicCreationAndMissingRecordChecks() {
+        assertThrows(IllegalArgumentException.class, () -> trainees.create(null));
+        var blank = trainee();
+        blank.setFirstName(" ");
+        assertThrows(IllegalArgumentException.class, () -> trainees.create(blank));
+        var missing = trainee();
+        missing.setUserId(100L);
+        assertThrows(NoSuchElementException.class, () -> trainees.update(missing));
+        assertThrows(IllegalArgumentException.class, () -> trainees.create(missing));
+        var missingTrainer = trainer();
+        missingTrainer.setUserId(100L);
+        assertThrows(NoSuchElementException.class, () -> trainers.update(missingTrainer));
+        assertTrue(trainees.findAll().isEmpty());
+        assertTrue(trainers.findAll().isEmpty());
+    }
+
+    @Test
+    void creatingAnExistingProfileDoesNotChangeStoredCredentials() {
+        var existing = trainees.create(trainee());
+        String username = existing.getUsername();
+        String password = existing.getPassword();
+        assertThrows(IllegalArgumentException.class, () -> trainees.create(existing));
+        assertEquals(username, existing.getUsername());
+        assertEquals(password, existing.getPassword());
+    }
+
+    @Test
+    void createsAndSelectsTrainingWithExistingParticipants() {
+        var trainee = trainees.create(trainee());
+        var trainer = trainers.create(trainer());
+        var created = trainings.create(training(trainee.getUserId(), trainer.getUserId()));
+        assertSame(created, trainings.findById(created.getId()));
+        assertEquals(1, trainings.findAll().size());
+        assertThrows(NoSuchElementException.class, () -> trainings.findById(999L));
+    }
+
+    @Test
+    void permitsProfileAndTrainingDataWithoutExtraBusinessValidation() {
+        var future = trainee();
+        future.setDateOfBirth(LocalDate.now().plusDays(1));
+        assertNotNull(trainees.create(future).getUserId());
+        var trainer = trainer();
+        trainer.setSpecialization(null);
+        assertNotNull(trainers.create(trainer).getUserId());
+        var training = new Training();
+        training.setTraineeId(999L);
+        training.setTrainerId(999L);
+        var created = trainings.create(training);
+        assertSame(created, trainings.findById(created.getId()));
+        assertThrows(IllegalArgumentException.class, () -> trainings.create(null));
+    }
+}
