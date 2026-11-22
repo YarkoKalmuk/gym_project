@@ -1,0 +1,4 @@
+entity,id,firstName,lastName,username,password,active,dateOfBirth,address,specialization,traineeId,trainerId,name,type,date,durationMinutes
+trainee,1,Emma,Brown,Emma.Brown,DemoPass01,true,2000-05-12,"12 Oak Street, Kyiv",,,,,,,
+trainer,1,Alex,Green,Alex.Green,DemoPass02,true,,,Fitness,,,,,,
+training,1,,,,,,,,,1,1,Morning workout,Fitness,2026-11-16,60

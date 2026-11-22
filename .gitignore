@@ -24,3 +24,5 @@ build/
 .env
 .env.*
 !.env.example
+
+plan.md
