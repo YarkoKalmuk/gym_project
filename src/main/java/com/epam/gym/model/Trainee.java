@@ -10,6 +10,7 @@ public class Trainee extends User {
     public Trainee() {
     }
 
+    @Override
     public Long getUserId() {
         return userId;
     }
