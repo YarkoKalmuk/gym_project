@@ -9,6 +9,9 @@ import org.springframework.context.annotation.PropertySource;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import com.epam.gym.dao.TraineeDao;
+import com.epam.gym.dao.TrainerDao;
+import com.epam.gym.dao.UsernameLookup;
 import com.epam.gym.dao.impl.InMemoryTraineeDao;
 import com.epam.gym.dao.impl.InMemoryTrainerDao;
 import com.epam.gym.dao.impl.InMemoryTrainingDao;
@@ -35,6 +38,12 @@ public class InMemoryTestConfig {
     @Bean
     public static StorageInitializer storageInitializer(@Value("${storage.data.path}") String path) {
         return new StorageInitializer(path);
+    }
+
+    @Bean
+    UsernameLookup usernameLookup(TraineeDao trainees, TrainerDao trainers) {
+        return username -> trainees.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername()))
+                || trainers.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername()));
     }
 
     @Bean

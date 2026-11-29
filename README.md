@@ -37,12 +37,26 @@ A fresh database starts with five training types and empty profile, assignment,
 and training tables. The previous module's sample CSV remains available with
 the legacy storage test fixtures.
 
-Trainer and trainee profiles have their own primary keys and each references a
-user account. For compatibility with the existing facade, the Java
-`getUserId()` method on a profile returns its profile ID. Use those profile
-IDs when passing participants to the current training API. Registration
-returns generated credentials, the database stores password hashes, and profile
-lookups omit credentials.
+## Facade operations
+
+Register with `createTrainee` or `createTrainer`. Registration returns the
+generated username and password. H2 stores a password hash and profile
+responses omit passwords.
+
+Pass `new Credentials(username, password)` to protected operations.
+`matchesTrainee` and `matchesTrainer` verify credentials for the requested role.
+Profile lookup, updates, password changes, activation, deletion, and training
+history use the authenticated profile's username. An inactive account can
+authenticate to reactivate. Requesting the current active state again fails.
+
+`addTraining` takes both participant usernames and requires credentials for one
+of them. Training history accepts optional inclusive date bounds and a
+case-insensitive counterpart name filter. Trainee history also accepts a
+training-type filter.
+
+`findUnassignedTrainers` returns active trainers available to the authenticated
+trainee. `replaceTraineeTrainers` takes the complete list of trainer usernames.
+An empty list clears assignments and preserves training history.
 
 ## Tests
 

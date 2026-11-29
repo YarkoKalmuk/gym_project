@@ -1,35 +1,30 @@
 package com.epam.gym.service;
 
-import com.epam.gym.dao.TraineeDao;
-import com.epam.gym.dao.TrainerDao;
+import com.epam.gym.dao.UsernameLookup;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
-import java.util.HashSet;
 
 @Component
 public class CredentialGenerator {
     private static final String CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private final SecureRandom random = new SecureRandom();
-    private final TraineeDao traineeDao;
-    private final TrainerDao trainerDao;
+    private final UsernameLookup usernames;
 
-    public CredentialGenerator(TraineeDao traineeDao, TrainerDao trainerDao) {
-        this.traineeDao = traineeDao;
-        this.trainerDao = trainerDao;
+    public CredentialGenerator(UsernameLookup usernames) {
+        this.usernames = usernames;
     }
 
     public String generateUsername(String firstName, String lastName) {
         if (firstName == null || firstName.isBlank() || lastName == null || lastName.isBlank()) {
             throw new IllegalArgumentException("First name and last name are required to generate a username");
         }
-        var existing = new HashSet<String>();
-        traineeDao.findAll().forEach(user -> existing.add(user.getUsername()));
-        trainerDao.findAll().forEach(user -> existing.add(user.getUsername()));
         String base = firstName.strip() + "." + lastName.strip();
         String candidate = base;
         int suffix = 1;
-        while (existing.contains(candidate)) candidate = base + suffix++;
+        while (usernames.exists(candidate)) {
+            candidate = base + suffix++;
+        }
         return candidate;
     }
 

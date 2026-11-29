@@ -1,86 +1,121 @@
 package com.epam.gym.facade;
 
+import com.epam.gym.dao.GymOperationsDao.Role;
+import com.epam.gym.model.Credentials;
+import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.Trainee;
 import com.epam.gym.model.Trainer;
 import com.epam.gym.model.Training;
-import com.epam.gym.service.TraineeService;
-import com.epam.gym.service.TrainerService;
-import com.epam.gym.service.TrainingService;
+import com.epam.gym.model.TrainingView;
+import com.epam.gym.service.GymOperations;
+import com.epam.gym.service.GymRegistration;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.logging.Logger;
 
 @Component
 public class GymFacade {
     private static final Logger LOG = Logger.getLogger(GymFacade.class.getName());
-    private final TraineeService traineeService;
-    private final TrainerService trainerService;
-    private final TrainingService trainingService;
+    private final GymRegistration registration;
+    private final GymOperations operations;
 
-    public GymFacade(TraineeService traineeService, TrainerService trainerService,
-                     TrainingService trainingService) {
-        this.traineeService = traineeService;
-        this.trainerService = trainerService;
-        this.trainingService = trainingService;
+    public GymFacade(GymRegistration registration, GymOperations operations) {
+        this.registration = registration;
+        this.operations = operations;
     }
 
     public Trainee createTrainee(Trainee trainee) {
-        var result = traineeService.create(trainee);
-        LOG.info("Trainee created: id=" + result.getUserId());
+        var result = registration.createTrainee(trainee);
+        LOG.info("Trainee registered");
         return result;
-    }
-
-    public Trainee findTraineeById(Long id) {
-        return traineeService.findById(id);
-    }
-
-    public List<Trainee> findAllTrainees() {
-        return traineeService.findAll();
-    }
-
-    public Trainee updateTrainee(Trainee trainee) {
-        var result = traineeService.update(trainee);
-        LOG.info("Trainee updated: id=" + result.getUserId());
-        return result;
-    }
-
-    public void deleteTraineeById(Long id) {
-        traineeService.deleteById(id);
-        LOG.info("Trainee deleted: id=" + id);
     }
 
     public Trainer createTrainer(Trainer trainer) {
-        var result = trainerService.create(trainer);
-        LOG.info("Trainer created: id=" + result.getUserId());
+        var result = registration.createTrainer(trainer);
+        LOG.info("Trainer registered");
         return result;
     }
 
-    public Trainer findTrainerById(Long id) {
-        return trainerService.findById(id);
+    public boolean matchesTrainee(Credentials credentials) {
+        return operations.matches(credentials, Role.TRAINEE);
     }
 
-    public List<Trainer> findAllTrainers() {
-        return trainerService.findAll();
+    public boolean matchesTrainer(Credentials credentials) {
+        return operations.matches(credentials, Role.TRAINER);
     }
 
-    public Trainer updateTrainer(Trainer trainer) {
-        var result = trainerService.update(trainer);
-        LOG.info("Trainer updated: id=" + result.getUserId());
+    public ProfileView<Trainee, Trainer> findTraineeByUsername(Credentials credentials) {
+        return operations.traineeProfile(credentials);
+    }
+
+    public ProfileView<Trainer, Trainee> findTrainerByUsername(Credentials credentials) {
+        return operations.trainerProfile(credentials);
+    }
+
+    public void changeTraineePassword(Credentials credentials, String newPassword) {
+        operations.changePassword(credentials, Role.TRAINEE, newPassword);
+        LOG.info("Trainee password changed");
+    }
+
+    public void changeTrainerPassword(Credentials credentials, String newPassword) {
+        operations.changePassword(credentials, Role.TRAINER, newPassword);
+        LOG.info("Trainer password changed");
+    }
+
+    public ProfileView<Trainee, Trainer> updateTrainee(Credentials credentials, Trainee update) {
+        var result = operations.updateTrainee(credentials, update);
+        LOG.info("Trainee profile updated");
         return result;
     }
 
-    public Training createTraining(Training training) {
-        var result = trainingService.create(training);
-        LOG.info("Training created: id=" + result.getId());
+    public ProfileView<Trainer, Trainee> updateTrainer(Credentials credentials, Trainer update) {
+        var result = operations.updateTrainer(credentials, update);
+        LOG.info("Trainer profile updated");
         return result;
     }
 
-    public Training findTrainingById(Long id) {
-        return trainingService.findById(id);
+    public void setTraineeActive(Credentials credentials, boolean active) {
+        operations.changeActiveState(credentials, Role.TRAINEE, active);
+        LOG.info("Trainee active state changed");
     }
 
-    public List<Training> findAllTrainings() {
-        return trainingService.findAll();
+    public void setTrainerActive(Credentials credentials, boolean active) {
+        operations.changeActiveState(credentials, Role.TRAINER, active);
+        LOG.info("Trainer active state changed");
+    }
+
+    public void deleteTraineeByUsername(Credentials credentials) {
+        operations.deleteTrainee(credentials);
+        LOG.info("Trainee deleted");
+    }
+
+    public List<TrainingView> findTraineeTrainings(Credentials credentials, LocalDate from, LocalDate to,
+                                                   String trainerName, String trainingType) {
+        return operations.trainings(credentials, Role.TRAINEE, from, to, trainerName, trainingType);
+    }
+
+    public List<TrainingView> findTrainerTrainings(Credentials credentials, LocalDate from, LocalDate to,
+                                                   String traineeName) {
+        return operations.trainings(credentials, Role.TRAINER, from, to, traineeName, null);
+    }
+
+    public Training addTraining(Credentials credentials, String traineeUsername, String trainerUsername,
+                                String name, LocalDate date, String type, int durationMinutes) {
+        var result = operations.addTraining(credentials, traineeUsername, trainerUsername,
+                name, date, type, durationMinutes);
+        LOG.info("Training added");
+        return result;
+    }
+
+    public List<Trainer> findUnassignedTrainers(Credentials credentials) {
+        return operations.unassignedTrainers(credentials);
+    }
+
+    public List<Trainer> replaceTraineeTrainers(Credentials credentials, List<String> trainerUsernames) {
+        var result = operations.replaceTrainers(credentials, trainerUsernames);
+        LOG.info("Trainee trainer assignments updated");
+        return result;
     }
 }

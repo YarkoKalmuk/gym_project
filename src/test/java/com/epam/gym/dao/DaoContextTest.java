@@ -2,6 +2,7 @@ package com.epam.gym.dao;
 
 import com.epam.gym.config.AppConfig;
 import com.epam.gym.facade.GymFacade;
+import com.epam.gym.model.Credentials;
 import com.epam.gym.model.Trainee;
 import com.epam.gym.model.Trainer;
 import com.epam.gym.model.Training;
@@ -36,8 +37,8 @@ class DaoContextTest {
             trainer.setSpecialization(type);
             trainer = gym.createTrainer(trainer);
 
-            var deletedTraining = gym.createTraining(training(trainee, trainer, type));
-            var retainedTraining = gym.createTraining(training(otherTrainee, trainer, type));
+            var deletedTraining = addTraining(gym, trainee, trainer);
+            var retainedTraining = addTraining(gym, otherTrainee, trainer);
             jdbc.update("insert into trainee_trainer(trainee_id, trainer_id) values (?, ?)",
                     trainee.getUserId(), trainer.getUserId());
             jdbc.update("insert into trainee_trainer(trainee_id, trainer_id) values (?, ?)",
@@ -48,13 +49,15 @@ class DaoContextTest {
             assertNotEquals(trainee.getPassword(), hash);
             assertTrue(context.getBean(PasswordEncoder.class).matches(trainee.getPassword(), hash));
 
-            gym.deleteTraineeById(trainee.getUserId());
+            gym.deleteTraineeByUsername(credentials(trainee));
+
+            assertFalse(gym.matchesTrainee(credentials(trainee)));
 
             assertTrue(context.getBean(TraineeDao.class).findById(trainee.getUserId()).isEmpty());
             assertTrue(context.getBean(TrainingDao.class).findById(deletedTraining.getId()).isEmpty());
-            assertEquals(List.of(retainedTraining), gym.findAllTrainings());
-            assertEquals(List.of(otherTrainee), gym.findAllTrainees());
-            assertEquals(List.of(trainer), gym.findAllTrainers());
+            assertEquals(List.of(retainedTraining), context.getBean(TrainingDao.class).findAll());
+            assertEquals(List.of(otherTrainee), context.getBean(TraineeDao.class).findAll());
+            assertEquals(List.of(trainer), context.getBean(TrainerDao.class).findAll());
             assertEquals(List.of(otherTrainee.getUserId()),
                     jdbc.queryForList("select trainee_id from trainee_trainer", Long.class));
             assertEquals(List.of(otherTrainee.getUsername(), trainer.getUsername()),
@@ -79,7 +82,7 @@ class DaoContextTest {
                 status.setRollbackOnly();
             });
 
-            assertTrue(gym.findAllTrainees().isEmpty());
+            assertTrue(context.getBean(TraineeDao.class).findAll().isEmpty());
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
             assertEquals(0, jdbc.queryForObject("select count(*) from users", Integer.class));
         }
@@ -92,14 +95,12 @@ class DaoContextTest {
         return gym.createTrainee(trainee);
     }
 
-    private static Training training(Trainee trainee, Trainer trainer, TrainingType type) {
-        var training = new Training();
-        training.setTraineeId(trainee.getUserId());
-        training.setTrainerId(trainer.getUserId());
-        training.setType(type);
-        training.setName("Yoga session");
-        training.setDate(LocalDate.of(2026, 1, 15));
-        training.setDurationMinutes(30);
-        return training;
+    private static Credentials credentials(Trainee trainee) {
+        return new Credentials(trainee.getUsername(), trainee.getPassword());
+    }
+
+    private static Training addTraining(GymFacade gym, Trainee trainee, Trainer trainer) {
+        return gym.addTraining(credentials(trainee), trainee.getUsername(), trainer.getUsername(),
+                "Yoga session", LocalDate.of(2026, 1, 15), "yoga", 30);
     }
 }
