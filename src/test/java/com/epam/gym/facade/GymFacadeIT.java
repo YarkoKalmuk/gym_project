@@ -46,6 +46,13 @@ class GymFacadeIT {
 
         assertEquals("John.Smith", trainee.username());
         assertEquals("John.Smith1", trainer.username());
+    }
+
+    @Test
+    void registrationReturnsUsablePasswordsAndProfileReadsHideThem() {
+        var trainee = registerTrainee("John");
+        var trainer = registerTrainer("Jane", true);
+
         assertEquals(10, trainee.password().length());
         assertEquals(10, trainer.password().length());
         assertTrue(gym.matchesTrainee(trainee));
@@ -77,28 +84,46 @@ class GymFacadeIT {
     }
 
     @Test
-    void rejectsInvalidRegistrationAndCredentials() {
+    void rejectsInvalidRegistration() {
         assertThrows(IllegalArgumentException.class, () -> gym.createTrainee(new Trainee()));
         var invalidTrainer = new Trainer();
         invalidTrainer.setFirstName("John");
         invalidTrainer.setLastName("Smith");
         invalidTrainer.setSpecialization(type("unknown"));
         assertThrows(IllegalArgumentException.class, () -> gym.createTrainer(invalidTrainer));
+    }
 
+    @Test
+    void rejectsWrongPasswordUnknownUsernameAndWrongRole() {
         var trainee = registerTrainee("John");
         var wrong = new Credentials(trainee.username(), "wrong");
+
         assertFalse(gym.matchesTrainee(wrong));
         assertFalse(gym.matchesTrainee(new Credentials("missing", "wrong")));
         assertFalse(gym.matchesTrainer(trainee));
         assertFalse(gym.matchesTrainee(null));
+    }
+
+    @Test
+    void profileActionsRequireValidCredentialsForTheRequestedRole() {
+        var trainee = registerTrainee("John");
+        var wrong = new Credentials(trainee.username(), "wrong");
+
         assertThrows(SecurityException.class, () -> gym.findTraineeByUsername(wrong));
         assertThrows(SecurityException.class, () -> gym.findTrainerByUsername(trainee));
         assertThrows(SecurityException.class, () -> gym.deleteTraineeByUsername(wrong));
         assertThrows(SecurityException.class, () -> gym.changeTraineePassword(wrong, "replacement"));
+        assertTrue(gym.matchesTrainee(trainee));
+    }
+
+    @Test
+    void trainingHistoryAndAssignmentsRequireValidCredentials() {
+        var trainee = registerTrainee("John");
+        var wrong = new Credentials(trainee.username(), "wrong");
+
         assertThrows(SecurityException.class, () -> gym.findUnassignedTrainers(wrong));
         assertThrows(SecurityException.class, () -> gym.replaceTraineeTrainers(wrong, List.of()));
         assertThrows(SecurityException.class, () -> gym.findTraineeTrainings(wrong, null, null, null, null));
-        assertTrue(gym.matchesTrainee(trainee));
     }
 
     @Test
@@ -117,9 +142,8 @@ class GymFacadeIT {
     }
 
     @Test
-    void updatesProfileFieldsWhilePreservingIdentityCredentialsAndTrainerSpecialization() {
+    void updatesTraineeDetailsAndPreservesIdentity() {
         var trainee = registerTrainee("John");
-        var trainer = registerTrainer("Jane", true);
 
         var traineeUpdate = new Trainee();
         traineeUpdate.setFirstName("Updated");
@@ -130,17 +154,22 @@ class GymFacadeIT {
         traineeUpdate.setAddress("Updated address");
         gym.updateTrainee(trainee, traineeUpdate);
 
+        var savedTrainee = gym.findTraineeByUsername(trainee).profile();
+        assertEquals("Updated", savedTrainee.getFirstName());
+        assertEquals("Updated address", savedTrainee.getAddress());
+        assertEquals(DATE.minusYears(25), savedTrainee.getDateOfBirth());
+        assertEquals(trainee.username(), savedTrainee.getUsername());
+    }
+
+    @Test
+    void updatesTrainerNameAndPreservesSpecializationAndIdentity() {
+        var trainer = registerTrainer("Jane", true);
         var trainerUpdate = new Trainer();
         trainerUpdate.setFirstName("Updated");
         trainerUpdate.setLastName("Smith");
         trainerUpdate.setSpecialization(type("fitness"));
         gym.updateTrainer(trainer, trainerUpdate);
 
-        var savedTrainee = gym.findTraineeByUsername(trainee).profile();
-        assertEquals("Updated", savedTrainee.getFirstName());
-        assertEquals("Updated address", savedTrainee.getAddress());
-        assertEquals(DATE.minusYears(25), savedTrainee.getDateOfBirth());
-        assertEquals(trainee.username(), savedTrainee.getUsername());
         var savedTrainer = gym.findTrainerByUsername(trainer).profile();
         assertEquals("Updated", savedTrainer.getFirstName());
         assertEquals("yoga", savedTrainer.getSpecialization().getName());
@@ -206,11 +235,11 @@ class GymFacadeIT {
     }
 
     @Test
-    void replacesAssignmentsWithoutDeletingTrainingHistory() {
+    void deduplicatesAssignmentsAndShowsThemFromBothProfiles() {
         var trainee = registerTrainee("John");
         var other = registerTrainee("Other");
         var trainer = registerTrainer("Jane", true);
-        var inactive = registerTrainer("Inactive", false);
+        registerTrainer("Inactive", false);
         gym.replaceTraineeTrainers(other, List.of(trainer.username()));
 
         assertEquals(List.of(trainer.username()), usernames(gym.findUnassignedTrainers(trainee)));
@@ -220,11 +249,27 @@ class GymFacadeIT {
         assertEquals(List.of(trainee.username(), other.username()),
                 usernames(gym.findTrainerByUsername(trainer).assignments()));
         assertEquals(List.of(trainer.username()), usernames(gym.findTraineeByUsername(trainee).assignments()));
+    }
+
+    @Test
+    void unknownTrainerLeavesExistingAssignmentsIntact() {
+        var trainee = registerTrainee("John");
+        var trainer = registerTrainer("Jane", true);
+        var replacement = registerTrainer("Replacement", true);
+        gym.replaceTraineeTrainers(trainee, List.of(trainer.username()));
 
         assertThrows(NoSuchElementException.class,
-                () -> gym.replaceTraineeTrainers(trainee, List.of(inactive.username(), "missing")));
+                () -> gym.replaceTraineeTrainers(trainee, List.of(replacement.username(), "missing")));
         assertEquals(List.of(trainer.username()), usernames(gym.findTraineeByUsername(trainee).assignments()));
+    }
 
+    @Test
+    void clearingAssignmentsPreservesTrainingHistoryAndOtherTraineesAssignments() {
+        var trainee = registerTrainee("John");
+        var other = registerTrainee("Other");
+        var trainer = registerTrainer("Jane", true);
+        gym.replaceTraineeTrainers(trainee, List.of(trainer.username()));
+        gym.replaceTraineeTrainers(other, List.of(trainer.username()));
         gym.addTraining(trainee, trainee.username(), trainer.username(), "Training", DATE, "yoga", 30);
         assertTrue(gym.replaceTraineeTrainers(trainee, List.of()).isEmpty());
         assertEquals(List.of(trainer.username()), usernames(gym.findUnassignedTrainers(trainee)));

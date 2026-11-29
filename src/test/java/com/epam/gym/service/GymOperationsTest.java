@@ -156,7 +156,15 @@ class GymOperationsTest {
     }
 
     @Test
-    void trainingUsesResolvedIdsAndRejectsAnUnrelatedActor() {
+    void unrelatedCallerCannotCreateTraining() {
+        assertThrows(SecurityException.class, () -> service.addTraining(new Credentials("other", "secret"),
+                "trainee", "trainer", "Session", DATE, "yoga", 30));
+        verifyNoInteractions(trainings);
+        verifyNoInteractions(dao, encoder);
+    }
+
+    @Test
+    void trainingUsesResolvedIds() {
         authenticateBoth();
         var trainee = new Trainee();
         trainee.setUserId(42L);
@@ -165,9 +173,6 @@ class GymOperationsTest {
         when(dao.traineeProfile("trainee")).thenReturn(new ProfileView<>(trainee, List.of()));
         when(dao.trainerProfile("trainer")).thenReturn(new ProfileView<>(trainer, List.of()));
 
-        assertThrows(SecurityException.class, () -> service.addTraining(new Credentials("other", "secret"),
-                "trainee", "trainer", "Session", DATE, "yoga", 30));
-        verifyNoInteractions(trainings);
         service.addTraining(TRAINER_CREDENTIALS, "trainee", "trainer", "Session", DATE, "yoga", 30);
         var input = ArgumentCaptor.forClass(Training.class);
         verify(trainings).create(input.capture());
