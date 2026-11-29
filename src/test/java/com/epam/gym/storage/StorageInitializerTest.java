@@ -1,6 +1,6 @@
 package com.epam.gym.storage;
 
-import com.epam.gym.config.AppConfig;
+import com.epam.gym.config.InMemoryTestConfig;
 import com.epam.gym.dao.*;
 import com.epam.gym.model.Trainee;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ class StorageInitializerTest {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().getPropertySources().addFirst(
                     new MapPropertySource("externalConfig", Map.of("gym.config", properties)));
-            context.register(AppConfig.class);
+            context.register(InMemoryTestConfig.class);
             context.refresh();
             var trainees = context.getBean(TraineeDao.class);
             var trainers = context.getBean(TrainerDao.class);

@@ -1,6 +1,6 @@
 package com.epam.gym.service;
 
-import com.epam.gym.config.AppConfig;
+import com.epam.gym.config.InMemoryTestConfig;
 import com.epam.gym.model.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +20,7 @@ class ServiceTest {
 
     @BeforeEach
     void setUp() {
-        context = new AnnotationConfigApplicationContext(AppConfig.class);
+        context = new AnnotationConfigApplicationContext(InMemoryTestConfig.class);
         trainees = context.getBean(TraineeService.class);
         trainers = context.getBean(TrainerService.class);
         trainings = context.getBean(TrainingService.class);

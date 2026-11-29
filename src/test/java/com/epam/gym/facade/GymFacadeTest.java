@@ -58,28 +58,32 @@ class GymFacadeTest {
         var trainee = createTrainee();
         var update = new Trainee();
         update.setUserId(trainee.getUserId());
+        update.setFirstName(trainee.getFirstName());
+        update.setLastName(trainee.getLastName());
         update.setAddress("Updated address");
 
-        assertSame(update, gym.updateTrainee(update));
+        assertEquals(update, gym.updateTrainee(update));
 
         var saved = gym.findTraineeById(trainee.getUserId());
         assertEquals("Updated address", saved.getAddress());
-        assertEquals(trainee.getPassword(), saved.getPassword());
+        assertNull(saved.getPassword());
     }
 
     @Test
     void updatesTrainerSpecializationAndPreservesUsername() {
         var trainer = createTrainer();
         var type = new TrainingType();
-        type.setName("Yoga");
+        type.setName("yoga");
         var update = new Trainer();
         update.setUserId(trainer.getUserId());
+        update.setFirstName(trainer.getFirstName());
+        update.setLastName(trainer.getLastName());
         update.setSpecialization(type);
 
         gym.updateTrainer(update);
 
         var saved = gym.findTrainerById(trainer.getUserId());
-        assertSame(type, saved.getSpecialization());
+        assertEquals(type, saved.getSpecialization());
         assertEquals(trainer.getUsername(), saved.getUsername());
     }
 
@@ -97,8 +101,13 @@ class GymFacadeTest {
         training.setType(type);
         training.setDurationMinutes(30);
 
-        assertSame(training, gym.createTraining(training));
-        assertSame(training, gym.findTrainingById(training.getId()));
+        var created = gym.createTraining(training);
+        var loaded = gym.findTrainingById(created.getId());
+        assertEquals(created, loaded);
+        assertEquals(trainee.getUserId(), loaded.getTraineeId());
+        assertEquals(trainer.getUserId(), loaded.getTrainerId());
+        assertEquals(training.getDate(), loaded.getDate());
+        assertEquals("yoga", loaded.getType().getName());
     }
 
     @Test
@@ -107,7 +116,7 @@ class GymFacadeTest {
 
         var trainees = gym.findAllTrainees();
         assertEquals(1, trainees.size());
-        assertSame(trainee, trainees.getFirst());
+        assertEquals(trainee, trainees.getFirst());
     }
 
     @Test
@@ -116,16 +125,13 @@ class GymFacadeTest {
 
         var trainers = gym.findAllTrainers();
         assertEquals(1, trainers.size());
-        assertSame(trainer, trainers.getFirst());
+        assertEquals(trainer, trainers.getFirst());
     }
 
     @Test
-    void listsCreatedTraining() {
-        var training = gym.createTraining(new Training());
-
-        var trainings = gym.findAllTrainings();
-        assertEquals(1, trainings.size());
-        assertSame(training, trainings.getFirst());
+    void rejectsIncompleteTraining() {
+        assertThrows(IllegalArgumentException.class, () -> gym.createTraining(new Training()));
+        assertTrue(gym.findAllTrainings().isEmpty());
     }
 
     @Test
@@ -169,6 +175,9 @@ class GymFacadeTest {
         var trainer = new Trainer();
         trainer.setFirstName("John");
         trainer.setLastName("Smith");
+        var type = new TrainingType();
+        type.setName("fitness");
+        trainer.setSpecialization(type);
         return gym.createTrainer(trainer);
     }
 }

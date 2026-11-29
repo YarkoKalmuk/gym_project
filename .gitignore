@@ -26,3 +26,6 @@ build/
 !.env.example
 
 plan.md
+
+# Local gym database
+/data/

@@ -1,9 +1,8 @@
 # Gym Project
 
 A Java 21 and Spring Core module for managing gym trainees, trainers, and training
-sessions. `GymFacade` provides the entry point for creating, updating, and looking
-up profiles, deleting trainees, and creating and looking up training sessions.
-Services handle business logic and DAOs store records in memory.
+sessions. `GymFacade` is the application entry point. Services handle business
+logic, and Hibernate-backed DAOs persist records in H2.
 
 ## Run the application
 
@@ -14,79 +13,39 @@ mvn clean verify
 mvn compile exec:java
 ```
 
-Alternatively, run `com.epam.gym.GymApplication.main` in IntelliJ.
+You can also run `com.epam.gym.GymApplication.main` in IntelliJ. The entry point
+starts Spring, initializes and validates the database schema, and closes the
+context. The default H2 database lives at `./data/gym` relative to the working
+directory. Application changes persist across restarts.
 
-The entry point starts Spring, loads the CSV into the storage beans, logs successful
-initialization, and closes the context.
+## Database configuration
 
-To use external configuration with Maven:
+Set `gym.config` to load an external properties file.
 
 ```bash
 mvn -Dgym.config=file:/absolute/path/application.properties compile exec:java
 ```
 
-## Startup seed data
-
-`StorageInitializer` reads one UTF-8 CSV file when the Spring context starts and
-populates the existing trainee, trainer, and training map beans before DAO injection.
-The sample file is `src/main/resources/data/gym.csv`.
-
-The path is configured in `src/main/resources/application.properties`:
-
 ```properties
-storage.data.path=classpath:data/gym.csv
+gym.db.url=jdbc:h2:file:./data/gym
+gym.db.username=sa
+gym.db.password=
 ```
 
-To select a properties file outside the application, set the JVM option
-`-Dgym.config=file:/absolute/path/application.properties` in the run configuration.
-That properties file must define `storage.data.path`. For an external CSV, use
-`storage.data.path=file:/absolute/path/gym.csv`. Relative file paths resolve from
-the working directory, not from the properties file's directory.
+The SQL bootstrap creates the tables and seeds the fixed training-type catalog.
+A fresh database starts with five training types and empty profile, assignment,
+and training tables. The previous module's sample CSV remains available with
+the legacy storage test fixtures.
 
-### CSV format
-
-The first row must contain this header, in this order:
-
-```csv
-entity,id,firstName,lastName,username,password,active,dateOfBirth,address,specialization,traineeId,trainerId,name,type,date,durationMinutes
-```
-
-Every row has all 16 columns. Leave fields unrelated to that entity empty.
-
-| entity | Fields used |
-| --- | --- |
-| `trainee` | id, firstName, lastName, username, password, active, dateOfBirth, address |
-| `trainer` | id, firstName, lastName, username, password, active, specialization |
-| `training` | id, traineeId, trainerId, name, type, date, durationMinutes |
-
-IDs are positive integers and unique within each entity type. Dates use
-`yyyy-MM-dd`; active is `true` or `false`; duration is an integer number of minutes.
-Trainee date of birth may be empty. Row order does not matter: training references
-are checked after the whole file has been read.
-
-Fields containing commas, quotes, or newlines must be wrapped in double quotes.
-Double a quote inside a quoted field: `"12 Oak Street, ""Kyiv"""`.
-Blank lines are ignored. A header-only file gives empty storage; comments are not
-part of this CSV format.
-
-Missing files, malformed CSV, duplicate IDs, and missing training participants
-stop startup with a file and record error (or training ID for participant errors).
-These checks protect file loading; service business validation stays minimal.
-Seed credentials are loaded as supplied; newly created profiles get generated
-credentials. Checked-in passwords are fictional demo values.
-
-The CSV supplies initial data only. Runtime changes remain in memory and are not
-saved to disk. Restarting the context reloads the seed data.
-
-## Entity equality
-
-Trainees, trainers, and training sessions compare by concrete entity type and
-assigned ID. An entity without an ID is equal only to itself. Their hash codes
-stay stable when an ID is assigned. Training types compare by name, so keep the
-name fixed while a training type is used as a hash-based collection key.
+Trainer and trainee profiles have their own primary keys and each references a
+user account. For compatibility with the existing facade, the Java
+`getUserId()` method on a profile returns its profile ID. Use those profile
+IDs when passing participants to the current training API. Registration
+returns generated credentials, the database stores password hashes, and profile
+lookups omit credentials.
 
 ## Tests
 
-Run `mvn clean verify` to build and test the project. The JaCoCo report is written
-to `target/site/jacoco/index.html`. Tests use a header-only CSV by default and
-cover Spring wiring, facade operations, credential generation, and CSV loading.
+`mvn clean verify` runs the unit and database integration tests. Database tests
+use an isolated in-memory H2 database per Spring context. Read the JaCoCo report
+at `target/site/jacoco/index.html`.
