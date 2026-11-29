@@ -10,6 +10,8 @@ import com.epam.gym.model.TrainingView;
 import com.epam.gym.service.GymOperations;
 import com.epam.gym.service.GymRegistration;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -28,13 +30,13 @@ public class GymFacade {
 
     public Trainee createTrainee(Trainee trainee) {
         var result = registration.createTrainee(trainee);
-        LOG.info("Trainee registered");
+        logCommitted("Trainee registered");
         return result;
     }
 
     public Trainer createTrainer(Trainer trainer) {
         var result = registration.createTrainer(trainer);
-        LOG.info("Trainer registered");
+        logCommitted("Trainer registered");
         return result;
     }
 
@@ -56,39 +58,39 @@ public class GymFacade {
 
     public void changeTraineePassword(Credentials credentials, String newPassword) {
         operations.changePassword(credentials, Role.TRAINEE, newPassword);
-        LOG.info("Trainee password changed");
+        logCommitted("Trainee password changed");
     }
 
     public void changeTrainerPassword(Credentials credentials, String newPassword) {
         operations.changePassword(credentials, Role.TRAINER, newPassword);
-        LOG.info("Trainer password changed");
+        logCommitted("Trainer password changed");
     }
 
     public ProfileView<Trainee, Trainer> updateTrainee(Credentials credentials, Trainee update) {
         var result = operations.updateTrainee(credentials, update);
-        LOG.info("Trainee profile updated");
+        logCommitted("Trainee profile updated");
         return result;
     }
 
     public ProfileView<Trainer, Trainee> updateTrainer(Credentials credentials, Trainer update) {
         var result = operations.updateTrainer(credentials, update);
-        LOG.info("Trainer profile updated");
+        logCommitted("Trainer profile updated");
         return result;
     }
 
     public void setTraineeActive(Credentials credentials, boolean active) {
         operations.changeActiveState(credentials, Role.TRAINEE, active);
-        LOG.info("Trainee active state changed");
+        logCommitted("Trainee active state changed");
     }
 
     public void setTrainerActive(Credentials credentials, boolean active) {
         operations.changeActiveState(credentials, Role.TRAINER, active);
-        LOG.info("Trainer active state changed");
+        logCommitted("Trainer active state changed");
     }
 
     public void deleteTraineeByUsername(Credentials credentials) {
         operations.deleteTrainee(credentials);
-        LOG.info("Trainee deleted");
+        logCommitted("Trainee deleted");
     }
 
     public List<TrainingView> findTraineeTrainings(Credentials credentials, LocalDate from, LocalDate to,
@@ -105,7 +107,7 @@ public class GymFacade {
                                 String name, LocalDate date, String type, int durationMinutes) {
         var result = operations.addTraining(credentials, traineeUsername, trainerUsername,
                 name, date, type, durationMinutes);
-        LOG.info("Training added");
+        logCommitted("Training added");
         return result;
     }
 
@@ -115,7 +117,20 @@ public class GymFacade {
 
     public List<Trainer> replaceTraineeTrainers(Credentials credentials, List<String> trainerUsernames) {
         var result = operations.replaceTrainers(credentials, trainerUsernames);
-        LOG.info("Trainee trainer assignments updated");
+        logCommitted("Trainee trainer assignments updated");
         return result;
+    }
+
+    private static void logCommitted(String message) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            LOG.info(message);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                LOG.info(message);
+            }
+        });
     }
 }

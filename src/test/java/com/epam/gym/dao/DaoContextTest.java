@@ -10,9 +10,12 @@ import com.epam.gym.model.TrainingType;
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
@@ -29,13 +32,7 @@ class DaoContextTest {
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
             var trainee = register(gym, "Trainee");
             var otherTrainee = register(gym, "Other");
-            var trainer = new Trainer();
-            trainer.setFirstName("Trainer");
-            trainer.setLastName("Example");
-            var type = new TrainingType();
-            type.setName("yoga");
-            trainer.setSpecialization(type);
-            trainer = gym.createTrainer(trainer);
+            var trainer = registerTrainer(gym, "Trainer");
 
             var deletedTraining = addTraining(gym, trainee, trainer);
             var retainedTraining = addTraining(gym, otherTrainee, trainer);
@@ -74,11 +71,7 @@ class DaoContextTest {
 
             transactions.executeWithoutResult(status -> {
                 register(gym, "RolledBack");
-                var factory = context.getBean(EntityManagerFactory.class);
-                var entityManager = org.springframework.orm.jpa.EntityManagerFactoryUtils
-                        .getTransactionalEntityManager(factory);
-                assertNotNull(entityManager);
-                entityManager.flush();
+                flushAndClear(context);
                 status.setRollbackOnly();
             });
 
@@ -86,6 +79,126 @@ class DaoContextTest {
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
             assertEquals(0, jdbc.queryForObject("select count(*) from users", Integer.class));
         }
+    }
+
+    @Test
+    void rollsBackCascadedDeletesAfterSqlExecution() {
+        try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+            var gym = context.getBean(GymFacade.class);
+            var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            var trainee = register(gym, "Trainee");
+            var trainer = registerTrainer(gym, "Trainer");
+            var credentials = credentials(trainee);
+            gym.replaceTraineeTrainers(credentials, List.of(trainer.getUsername()));
+            var training = addTraining(gym, trainee, trainer);
+
+            assertThrows(AbortTransaction.class, () -> transactions.executeWithoutResult(status -> {
+                gym.deleteTraineeByUsername(credentials);
+                flushAndClear(context);
+                assertEquals(0, jdbc.queryForObject("select count(*) from trainee", Integer.class));
+                assertEquals(0, jdbc.queryForObject("select count(*) from trainee_trainer", Integer.class));
+                assertEquals(0, jdbc.queryForObject("select count(*) from training", Integer.class));
+                assertEquals(1, jdbc.queryForObject("select count(*) from users", Integer.class));
+                throw new AbortTransaction();
+            }));
+
+            assertTrue(gym.matchesTrainee(credentials));
+            assertEquals(List.of(trainer), gym.findTraineeByUsername(credentials).assignments());
+            assertEquals(List.of(training), context.getBean(TrainingDao.class).findAll());
+        }
+    }
+
+    @Test
+    void rollsBackReplacedAssignmentsAfterSqlExecution() {
+        try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+            var gym = context.getBean(GymFacade.class);
+            var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            var trainee = register(gym, "Trainee");
+            var original = registerTrainer(gym, "Original");
+            var replacement = registerTrainer(gym, "Replacement");
+            var credentials = credentials(trainee);
+            gym.replaceTraineeTrainers(credentials, List.of(original.getUsername()));
+
+            assertThrows(AbortTransaction.class, () -> transactions.executeWithoutResult(status -> {
+                gym.replaceTraineeTrainers(credentials, List.of(replacement.getUsername()));
+                flushAndClear(context);
+                assertEquals(List.of(replacement.getUserId()),
+                        jdbc.queryForList("select trainer_id from trainee_trainer", Long.class));
+                throw new AbortTransaction();
+            }));
+
+            assertEquals(List.of(original), gym.findTraineeByUsername(credentials).assignments());
+        }
+    }
+
+    @Test
+    void enforcesAssignmentUniquenessAndForeignKeys() {
+        try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+            var gym = context.getBean(GymFacade.class);
+            var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            var trainee = register(gym, "Trainee");
+            var trainer = registerTrainer(gym, "Trainer");
+            gym.replaceTraineeTrainers(credentials(trainee), List.of(trainer.getUsername()));
+
+            String insert = "insert into trainee_trainer(trainee_id, trainer_id) values (?, ?)";
+            assertThrows(DataIntegrityViolationException.class,
+                    () -> jdbc.update(insert, trainee.getUserId(), trainer.getUserId()));
+            assertThrows(DataIntegrityViolationException.class,
+                    () -> jdbc.update(insert, trainee.getUserId(), Long.MAX_VALUE));
+            assertThrows(DataIntegrityViolationException.class,
+                    () -> jdbc.update(insert, Long.MAX_VALUE, trainer.getUserId()));
+
+            assertEquals(List.of(trainer), gym.findTraineeByUsername(credentials(trainee)).assignments());
+        }
+    }
+
+    @Test
+    void profileUpdatePreservesPasswordChangedAfterProfileWasLoaded() {
+        try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+            var gym = context.getBean(GymFacade.class);
+            var trainee = register(gym, "Trainee");
+            var credentials = credentials(trainee);
+            var manager = context.getBean(PlatformTransactionManager.class);
+            var transactions = new TransactionTemplate(manager);
+            var concurrentWrite = new TransactionTemplate(manager);
+            concurrentWrite.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+            transactions.executeWithoutResult(status -> {
+                var dao = context.getBean(TraineeDao.class);
+                var loaded = dao.findById(trainee.getUserId()).orElseThrow();
+                concurrentWrite.executeWithoutResult(inner -> gym.changeTraineePassword(credentials, "new password"));
+                loaded.setFirstName("Updated");
+                dao.update(loaded);
+                flushAndClear(context);
+            });
+
+            var updatedCredentials = new Credentials(credentials.username(), "new password");
+            assertFalse(gym.matchesTrainee(credentials));
+            assertEquals("Updated", gym.findTraineeByUsername(updatedCredentials).profile().getFirstName());
+        }
+    }
+
+    private static void flushAndClear(AnnotationConfigApplicationContext context) {
+        var factory = context.getBean(EntityManagerFactory.class);
+        var entityManager = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+        assertNotNull(entityManager);
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private static final class AbortTransaction extends RuntimeException {
+    }
+
+    private static Trainer registerTrainer(GymFacade gym, String firstName) {
+        var trainer = new Trainer();
+        trainer.setFirstName(firstName);
+        trainer.setLastName("Example");
+        var type = new TrainingType();
+        type.setName("yoga");
+        trainer.setSpecialization(type);
+        return gym.createTrainer(trainer);
     }
 
     private static Trainee register(GymFacade gym, String firstName) {
