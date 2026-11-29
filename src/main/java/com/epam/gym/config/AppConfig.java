@@ -53,6 +53,7 @@ public class AppConfig {
     @Bean
     @DependsOn("databaseInitializer")
     LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
+        DatabaseLogging.restrictJdbcDiagnostics();
         var factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(dataSource);
         factory.setPackagesToScan("com.epam.gym.persistence");

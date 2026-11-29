@@ -20,11 +20,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class DaoContextTest {
+class DaoContextIT {
     @Test
     void traineeRemovalCascadesToOwnedRecordsAndPreservesSharedRecords() {
         try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
@@ -177,6 +181,47 @@ class DaoContextTest {
             var updatedCredentials = new Credentials(credentials.username(), "new password");
             assertFalse(gym.matchesTrainee(credentials));
             assertEquals("Updated", gym.findTraineeByUsername(updatedCredentials).profile().getFirstName());
+        }
+    }
+
+    @Test
+    void duplicateUsernameLogsOnlySqlStatus() {
+        try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+            var gym = context.getBean(GymFacade.class);
+            var existing = register(gym, "Private");
+            var duplicate = new Trainee();
+            duplicate.setFirstName("Other");
+            duplicate.setLastName("Example");
+            duplicate.setUsername(existing.getUsername());
+            duplicate.setPassword("secret");
+
+            var messages = new ArrayList<LogRecord>();
+            var logger = Logger.getLogger("org.hibernate.engine.jdbc.spi.SqlExceptionHelper");
+            var handler = new Handler() {
+                @Override
+                public void publish(LogRecord record) {
+                    messages.add(record);
+                }
+
+                @Override
+                public void flush() {
+                }
+
+                @Override
+                public void close() {
+                }
+            };
+            logger.addHandler(handler);
+            try {
+                var dao = context.getBean(TraineeDao.class);
+                assertThrows(RuntimeException.class, () -> dao.create(duplicate));
+            } finally {
+                logger.removeHandler(handler);
+            }
+
+            assertEquals(List.of("SQL Error: 23505, SQLState: 23505"),
+                    messages.stream().map(LogRecord::getMessage).toList());
+            assertNull(messages.getFirst().getThrown());
         }
     }
 

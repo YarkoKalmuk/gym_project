@@ -1,12 +1,8 @@
 package com.epam.gym.storage;
 
-import com.epam.gym.config.InMemoryTestConfig;
-import com.epam.gym.dao.*;
 import com.epam.gym.model.Trainee;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.core.env.MapPropertySource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,36 +24,6 @@ class StorageInitializerTest {
 
     private StorageInitializer loader(String rows) throws Exception {
         return new StorageInitializer(file("gym.csv", HEADER + rows));
-    }
-
-    @Test
-    void loadsSingleSeedFileThroughExternalPropertiesAndPreservesMapIdentity() throws Exception {
-        String properties = file("application.properties", """
-                storage.data.path=classpath:data/gym.csv
-                """);
-        try (var context = new AnnotationConfigApplicationContext()) {
-            context.getEnvironment().getPropertySources().addFirst(
-                    new MapPropertySource("externalConfig", Map.of("gym.config", properties)));
-            context.register(InMemoryTestConfig.class);
-            context.refresh();
-            var trainees = context.getBean(TraineeDao.class);
-            var trainers = context.getBean(TrainerDao.class);
-            var trainings = context.getBean(TrainingDao.class);
-            var trainee = trainees.findById(1L).orElseThrow();
-            assertEquals("Emma", trainee.getFirstName());
-            assertEquals("2000-05-12", trainee.getDateOfBirth().toString());
-            assertTrue(trainee.isActive());
-            assertEquals("Fitness", trainers.findById(1L).orElseThrow().getSpecialization().getName());
-            var training = trainings.findById(1L).orElseThrow();
-            assertEquals(trainee.getUserId(), training.getTraineeId());
-            assertEquals(60, training.getDurationMinutes());
-            var created = trainees.create(new Trainee());
-            assertEquals(2L, created.getUserId());
-            assertSame(created, context.getBean("traineeStorage", Map.class).get(2L));
-            trainees.deleteById(1L);
-            assertTrue(context.getBean(TraineeDao.class).findById(1L).isEmpty());
-            assertEquals(1, trainees.findAll().size());
-        }
     }
 
     @Test

@@ -1,34 +1,33 @@
 package com.epam.gym.service;
 
-import com.epam.gym.config.InMemoryTestConfig;
+import com.epam.gym.dao.impl.InMemoryTraineeDao;
+import com.epam.gym.dao.impl.InMemoryTrainerDao;
+import com.epam.gym.dao.impl.InMemoryTrainingDao;
 import com.epam.gym.model.*;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.NoSuchElementException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServiceTest {
-    private AnnotationConfigApplicationContext context;
     private TraineeService trainees;
     private TrainerService trainers;
     private TrainingService trainings;
 
     @BeforeEach
     void setUp() {
-        context = new AnnotationConfigApplicationContext(InMemoryTestConfig.class);
-        trainees = context.getBean(TraineeService.class);
-        trainers = context.getBean(TrainerService.class);
-        trainings = context.getBean(TrainingService.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        context.close();
+        var traineeDao = new InMemoryTraineeDao(new HashMap<>());
+        var trainerDao = new InMemoryTrainerDao(new HashMap<>());
+        var credentials = new CredentialGenerator(username ->
+                traineeDao.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername()))
+                || trainerDao.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername())));
+        trainees = new TraineeService(traineeDao, credentials);
+        trainers = new TrainerService(trainerDao, credentials);
+        trainings = new TrainingService(new InMemoryTrainingDao(new HashMap<>()));
     }
 
     private Trainee trainee() {
@@ -58,7 +57,7 @@ class ServiceTest {
         training.setTrainerId(trainerId);
         training.setName("Morning workout");
         training.setType(type());
-        training.setDate(LocalDate.now());
+        training.setDate(LocalDate.of(2026, 1, 15));
         training.setDurationMinutes(60);
         return training;
     }
@@ -156,7 +155,7 @@ class ServiceTest {
     @Test
     void permitsProfileAndTrainingDataWithoutExtraBusinessValidation() {
         var future = trainee();
-        future.setDateOfBirth(LocalDate.now().plusDays(1));
+        future.setDateOfBirth(LocalDate.of(2026, 1, 15).plusDays(1));
         assertNotNull(trainees.create(future).getUserId());
         var trainer = trainer();
         trainer.setSpecialization(null);

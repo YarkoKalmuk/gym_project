@@ -58,8 +58,21 @@ training-type filter.
 trainee. `replaceTraineeTrainers` takes the complete list of trainer usernames.
 An empty list clears assignments and preserves training history.
 
+## Logging
+
+The application uses Java Util Logging. Successful writes are logged after
+commit. Authentication failures produce a warning, training queries and
+registration retries have diagnostic messages at `FINE`, and startup failures
+are logged at `SEVERE`. Hibernate JDBC error logs retain the vendor error code
+and SQL state. Detailed JDBC exception messages can include submitted values
+and are filtered from the logs.
+
 ## Tests
 
-`mvn clean verify` runs the unit and database integration tests. Database tests
-use an isolated in-memory H2 database per Spring context. Read the JaCoCo report
-at `target/site/jacoco/index.html`.
+Run `mvn test` for unit tests. Run `mvn clean verify` for the full build,
+including the Failsafe integration suite and the JaCoCo gate requiring at least
+80% production line coverage from unit tests alone. Most integration tests use
+isolated in-memory H2 databases. The restart test uses a temporary file database.
+
+- Unit coverage report at `target/site/jacoco-unit/index.html`
+- Integration coverage report at `target/site/jacoco-it/index.html`
