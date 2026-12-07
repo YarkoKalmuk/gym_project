@@ -38,6 +38,15 @@ public class UserAccountRepository implements UsernameLookup {
                 .getResultList().stream().findFirst();
     }
 
+    @Override
+    public boolean existsInRole(String username, Role role) {
+        String entity = role == Role.TRAINEE ? "Trainee" : "Trainer";
+        return !entityManager.createQuery(
+                        "select p.userId from " + entity + " p where lower(p.account.username) = lower(:username)", Long.class)
+                .setParameter("username", username)
+                .getResultList().isEmpty();
+    }
+
     public boolean replacePassword(String username, String currentHash, String newHash) {
         return entityManager.createQuery("""
                         update UserAccount u set u.passwordHash = :newHash

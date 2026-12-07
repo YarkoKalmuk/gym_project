@@ -4,6 +4,8 @@ import com.epam.gym.dao.impl.InMemoryTraineeDao;
 import com.epam.gym.dao.impl.InMemoryTrainerDao;
 import com.epam.gym.dao.impl.InMemoryTrainingDao;
 import com.epam.gym.entity.*;
+import com.epam.gym.repository.Role;
+import com.epam.gym.repository.UsernameLookup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,9 +24,19 @@ class ServiceTest {
     void setUp() {
         var traineeDao = new InMemoryTraineeDao(new HashMap<>());
         var trainerDao = new InMemoryTrainerDao(new HashMap<>());
-        var credentials = new CredentialGenerator(username ->
-                traineeDao.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername()))
-                || trainerDao.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername())));
+        var credentials = new CredentialGenerator(new UsernameLookup() {
+            @Override
+            public boolean exists(String username) {
+                return traineeDao.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername()))
+                        || trainerDao.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername()));
+            }
+
+            @Override
+            public boolean existsInRole(String username, Role role) {
+                return (role == Role.TRAINEE ? traineeDao.findAll() : trainerDao.findAll()).stream()
+                        .anyMatch(profile -> username.equalsIgnoreCase(profile.getUsername()));
+            }
+        });
         trainees = new TraineeService(traineeDao, credentials, null, trainerDao);
         trainers = new TrainerService(trainerDao, credentials, null);
         trainings = new TrainingService(new InMemoryTrainingDao(new HashMap<>()), null, traineeDao, trainerDao);
@@ -63,11 +75,13 @@ class ServiceTest {
     }
 
     @Test
-    void generatesUniqueUsernamesAcrossBothProfileTypes() {
+    void generatesUniqueUsernamesWithinRoleAndPreventsCrossRoleRegistration() {
         assertEquals("John.Smith", trainees.create(trainee()).getUsername());
-        assertEquals("John.Smith1", trainers.create(trainer()).getUsername());
-        assertEquals("John.Smith2", trainees.create(trainee()).getUsername());
-        assertEquals("John.Smith3", trainers.create(trainer()).getUsername());
+        assertThrows(IllegalArgumentException.class, () -> trainers.create(trainer()));
+        assertEquals("John.Smith1", trainees.create(trainee()).getUsername());
+        var otherTrainer = trainer();
+        otherTrainer.setFirstName("Jane");
+        assertEquals("Jane.Smith", trainers.create(otherTrainer).getUsername());
     }
 
     @Test
@@ -80,7 +94,9 @@ class ServiceTest {
             assertTrue(created.getPassword().matches("[A-Za-z0-9]{10}"));
             assertNotEquals("supplied", created.getUsername());
         }
-        assertTrue(trainers.create(trainer()).getPassword().matches("[A-Za-z0-9]{10}"));
+        var trainer = trainer();
+        trainer.setFirstName("Jane");
+        assertTrue(trainers.create(trainer).getPassword().matches("[A-Za-z0-9]{10}"));
     }
 
     @Test
@@ -145,7 +161,9 @@ class ServiceTest {
     @Test
     void createsAndSelectsTrainingWithExistingParticipants() {
         var trainee = trainees.create(trainee());
-        var trainer = trainers.create(trainer());
+        var trainerProfile = trainer();
+        trainerProfile.setFirstName("Taylor");
+        var trainer = trainers.create(trainerProfile);
         var created = trainings.create(training(trainee.getUserId(), trainer.getUserId()));
         assertSame(created, trainings.findById(created.getId()));
         assertEquals(1, trainings.findAll().size());
@@ -158,6 +176,7 @@ class ServiceTest {
         future.setDateOfBirth(LocalDate.of(2026, 1, 15).plusDays(1));
         assertNotNull(trainees.create(future).getUserId());
         var trainer = trainer();
+        trainer.setFirstName("Taylor");
         trainer.setSpecialization(null);
         assertNotNull(trainers.create(trainer).getUserId());
         var training = new Training();

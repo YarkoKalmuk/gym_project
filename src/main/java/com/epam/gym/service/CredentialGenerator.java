@@ -1,6 +1,7 @@
 package com.epam.gym.service;
 
 import com.epam.gym.repository.UsernameLookup;
+import com.epam.gym.repository.Role;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -24,16 +25,28 @@ public class CredentialGenerator {
     }
 
     public String generateUsername(String firstName, String lastName) {
-        if (firstName == null || firstName.isBlank() || lastName == null || lastName.isBlank()) {
-            throw new IllegalArgumentException("First name and last name are required to generate a username");
-        }
-        String base = firstName.strip() + "." + lastName.strip();
+        String base = baseUsername(firstName, lastName);
         String candidate = base;
         int suffix = 1;
         while (usernames.exists(candidate)) {
             candidate = base + suffix++;
         }
         return candidate;
+    }
+
+    public void requireRoleAvailable(String firstName, String lastName, Role requestedRole) {
+        String base = baseUsername(firstName, lastName);
+        Role otherRole = requestedRole == Role.TRAINEE ? Role.TRAINER : Role.TRAINEE;
+        if (usernames.existsInRole(base, otherRole)) {
+            throw new IllegalArgumentException("An account cannot be registered in both roles");
+        }
+    }
+
+    private static String baseUsername(String firstName, String lastName) {
+        if (firstName == null || firstName.isBlank() || lastName == null || lastName.isBlank()) {
+            throw new IllegalArgumentException("First name and last name are required to generate a username");
+        }
+        return firstName.strip() + "." + lastName.strip();
     }
 
     public String generatePassword() {

@@ -1,6 +1,8 @@
 package com.epam.gym.service;
 
 import org.junit.jupiter.api.Test;
+import com.epam.gym.repository.Role;
+import com.epam.gym.repository.UsernameLookup;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -27,5 +29,24 @@ class CredentialGeneratorTest {
         usernames.add("John.Smith");
         usernames.add("John.Smith2");
         assertEquals("John.Smith1", generator.generateUsername(" John ", " Smith "));
+    }
+
+    @Test
+    void rejectsRegistrationWhenTheBaseUsernameExistsInTheOtherRole() {
+        var lookup = new UsernameLookup() {
+            @Override
+            public boolean exists(String username) {
+                return false;
+            }
+
+            @Override
+            public boolean existsInRole(String username, Role role) {
+                return username.equals("John.Smith") && role == Role.TRAINER;
+            }
+        };
+        var roleGuard = new CredentialGenerator(lookup);
+        assertThrows(IllegalArgumentException.class,
+                () -> roleGuard.requireRoleAvailable("John", "Smith", Role.TRAINEE));
+        assertDoesNotThrow(() -> roleGuard.requireRoleAvailable("John", "Smith", Role.TRAINER));
     }
 }

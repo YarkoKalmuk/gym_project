@@ -18,6 +18,10 @@ import com.epam.gym.web.dto.TrainingResponse;
 import com.epam.gym.web.dto.TrainingTypeResponse;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
@@ -44,6 +48,18 @@ import java.util.Objects;
 @RestController
 @RequestMapping("/api")
 @Tag(name = "Gym REST API", description = "Trainee, trainer, and training operations")
+@ApiResponses({
+        @ApiResponse(responseCode = "400", description = "Invalid request",
+                content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Authentication failed",
+                content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class))),
+        @ApiResponse(responseCode = "404", description = "Requested profile or resource was not found",
+                content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Request conflicts with current state",
+                content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class))),
+        @ApiResponse(responseCode = "500", description = "Unexpected server error",
+                content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class)))
+})
 public class GymRestController {
     private static final String BASIC_PREFIX = "Basic ";
     private final GymFacade gym;

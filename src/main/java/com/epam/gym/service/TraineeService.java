@@ -35,6 +35,7 @@ public class TraineeService {
             throw new IllegalArgumentException("New profile must be non-null and have no ID");
         }
         return credentials.register(() -> {
+            credentials.requireRoleAvailable(profile.getFirstName(), profile.getLastName(), Role.TRAINEE);
             profile.setUsername(credentials.generateUsername(profile.getFirstName(), profile.getLastName()));
             profile.setPassword(credentials.generatePassword());
             return repository.create(profile);

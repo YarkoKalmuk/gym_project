@@ -40,12 +40,13 @@ class GymFacadeIT {
     }
 
     @Test
-    void registrationGeneratesUniqueCredentialsAcrossRoles() {
+    void registrationPreventsAnAccountFromRegisteringInBothRoles() {
         var trainee = registerTrainee("John");
-        var trainer = registerTrainer("John", true);
+        assertThrows(IllegalArgumentException.class, () -> registerTrainer("John", true));
+        var trainer = registerTrainer("Jane", true);
 
         assertEquals("John.Smith", trainee.username());
-        assertEquals("John.Smith1", trainer.username());
+        assertEquals("Jane.Smith", trainer.username());
     }
 
     @Test
@@ -62,24 +63,24 @@ class GymFacadeIT {
     }
 
     @Test
-    void allocatesUniqueUsernamesDuringConcurrentRegistration() throws Exception {
+    void allocatesUniqueUsernamesDuringConcurrentSameRoleRegistration() throws Exception {
         var start = new CyclicBarrier(2);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var trainee = executor.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
                 return registerTrainee("Concurrent");
             });
-            var trainer = executor.submit(() -> {
+            var anotherTrainee = executor.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
-                return registerTrainer("Concurrent", true);
+                return registerTrainee("Concurrent");
             });
 
             var traineeCredentials = trainee.get(10, TimeUnit.SECONDS);
-            var trainerCredentials = trainer.get(10, TimeUnit.SECONDS);
+            var anotherCredentials = anotherTrainee.get(10, TimeUnit.SECONDS);
             assertEquals(Set.of("Concurrent.Smith", "Concurrent.Smith1"),
-                    Set.of(traineeCredentials.username(), trainerCredentials.username()));
+                    Set.of(traineeCredentials.username(), anotherCredentials.username()));
             assertTrue(gym.matchesTrainee(traineeCredentials));
-            assertTrue(gym.matchesTrainer(trainerCredentials));
+            assertTrue(gym.matchesTrainee(anotherCredentials));
         }
     }
 
@@ -149,8 +150,8 @@ class GymFacadeIT {
         traineeUpdate.setFirstName("Updated");
         traineeUpdate.setLastName("Smith");
         traineeUpdate.setDateOfBirth(DATE.minusYears(25));
-        assertThrows(IllegalArgumentException.class, () -> gym.updateTrainee(trainee, traineeUpdate));
-        assertEquals("John", gym.findTraineeByUsername(trainee).profile().getFirstName());
+        gym.updateTrainee(trainee, traineeUpdate);
+        assertEquals("Updated", gym.findTraineeByUsername(trainee).profile().getFirstName());
         traineeUpdate.setAddress("Updated address");
         gym.updateTrainee(trainee, traineeUpdate);
 

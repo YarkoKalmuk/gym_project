@@ -37,6 +37,22 @@ class UserAccountRepositoryTest {
     }
 
     @Test
+    void supportsRoleAgnosticPasswordLookupAndRoleSpecificRegistrationGuard() {
+        var hashQuery = query(manager, String.class, List.of("hash"));
+        var profileQuery = query(manager, Long.class, List.of(1L));
+
+        assertEquals(Optional.of("hash"), dao.findPasswordHash("name"));
+        assertTrue(dao.existsInRole("name", TRAINEE));
+        assertTrue(dao.existsInRole("name", TRAINER));
+
+        verify(hashQuery).setParameter("username", "name");
+        verify(profileQuery, times(2)).setParameter("username", "name");
+        verify(manager).createQuery(contains("from UserAccount"), eq(String.class));
+        verify(manager).createQuery(contains("from Trainee"), eq(Long.class));
+        verify(manager).createQuery(contains("from Trainer"), eq(Long.class));
+    }
+
+    @Test
     void requiresExistingHashToReplacePassword() {
         var query = mock(Query.class, RETURNS_SELF);
         when(manager.createQuery(contains("u.passwordHash = :currentHash"))).thenReturn(query);

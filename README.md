@@ -26,6 +26,53 @@ It serves the API on port `8080` by default; set `server.port` in the configured
 properties file to change the port. The REST application uses an embedded
 Tomcat server and the same persistent database configuration.
 
+## REST API
+
+The base URL is `http://localhost:8080/api`. Registration is unauthenticated;
+all other operations require HTTP Basic credentials. Use the generated
+username and password from registration for subsequent calls. Dates use ISO
+`yyyy-MM-dd` format. Each response includes an `X-Transaction-Id` header; the
+same ID appears in the request and committed-write logs.
+
+Register a trainee and authenticate with the returned credentials:
+
+```bash
+curl -X POST http://localhost:8080/api/trainees \
+  -H 'Content-Type: application/json' \
+  -d '{"firstName":"Alex","lastName":"River","dateOfBirth":"2000-01-02","address":"Oak Street"}'
+
+USERNAME='<username from the registration response>'
+PASSWORD='<password from the registration response>'
+curl -u "$USERNAME:$PASSWORD" "http://localhost:8080/api/trainees/$USERNAME"
+```
+
+The REST routes are:
+
+| Operation | Route |
+| --- | --- |
+| Register trainee / trainer | `POST /trainees` / `POST /trainers` |
+| Login / change password | `GET /authentication` / `PUT /authentication/password` |
+| Get or update trainee | `GET` or `PUT /trainees/{username}` |
+| Delete trainee | `DELETE /trainees/{username}` |
+| Get or update trainer | `GET` or `PUT /trainers/{username}` |
+| Unassigned trainers / replace trainer list | `GET /trainees/{username}/unassigned-trainers` / `PUT /trainees/{username}/trainers` |
+| Trainee or trainer training history | `GET /trainees/{username}/trainings` / `GET /trainers/{username}/trainings` |
+| Add training | `POST /trainings` |
+| Set active state | `PATCH /trainees/{username}/active` / `PATCH /trainers/{username}/active` |
+| Training types | `GET /training-types` |
+
+Training history accepts `periodFrom` and `periodTo`; trainee history also
+accepts `trainerName` and `trainingType`, while trainer history accepts
+`traineeName`. For writes, JSON fields use camelCase; for example, a training
+request contains `traineeUsername`, `trainerUsername`, `trainingName`,
+`trainingDate`, and numeric `trainingDuration`. Its type is taken from the
+trainer's specialization, as the task's Add Training request has no type field.
+
+Errors use a common JSON shape with `timestamp`, `status`, `error`, `message`,
+`path`, and `transactionId`. Error messages are safe summaries and do not
+include submitted credentials or personal data. Controller operations carry
+Swagger `@Operation` summaries and shared error response documentation.
+
 ## Database configuration
 
 Set `gym.config` to load an external properties file.
