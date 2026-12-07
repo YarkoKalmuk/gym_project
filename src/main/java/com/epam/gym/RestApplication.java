@@ -2,8 +2,11 @@ package com.epam.gym;
 
 import com.epam.gym.config.AppConfig;
 import com.epam.gym.config.RestWebConfig;
+import com.epam.gym.web.RequestTransactionFilter;
 import org.apache.catalina.Context;
 import org.apache.catalina.Wrapper;
+import org.apache.tomcat.util.descriptor.web.FilterDef;
+import org.apache.tomcat.util.descriptor.web.FilterMap;
 import org.apache.catalina.startup.Tomcat;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.DispatcherServlet;
@@ -29,6 +32,7 @@ public final class RestApplication {
 
             var baseDirectory = Files.createTempDirectory("gym-rest-tomcat-");
             Context servletContext = tomcat.addContext("", baseDirectory.toString());
+            registerTransactionFilter(servletContext);
             var webContext = new AnnotationConfigWebApplicationContext();
             webContext.setParent(applicationContext);
             webContext.register(RestWebConfig.class);
@@ -48,6 +52,18 @@ public final class RestApplication {
             LOG.severe("Gym REST server startup failed");
             throw exception;
         }
+    }
+
+    private static void registerTransactionFilter(Context servletContext) {
+        var filter = new FilterDef();
+        filter.setFilterName("requestTransactionFilter");
+        filter.setFilterClass(RequestTransactionFilter.class.getName());
+        servletContext.addFilterDef(filter);
+
+        var mapping = new FilterMap();
+        mapping.setFilterName("requestTransactionFilter");
+        mapping.addURLPattern("/*");
+        servletContext.addFilterMapBefore(mapping);
     }
 
     private static void stop(Tomcat tomcat, AnnotationConfigApplicationContext applicationContext) {

@@ -1,5 +1,6 @@
 package com.epam.gym.service;
 
+import com.epam.gym.context.RequestTransactionContext;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.repository.Role;
 import com.epam.gym.repository.UserAccountRepository;
@@ -26,7 +27,7 @@ public class AccountService {
     public boolean matches(Credentials credentials, Role role) {
         boolean matched = matchingHash(credentials, role).isPresent();
         if (!matched) {
-            LOG.warning("Gym authentication rejected");
+            LOG.warning(withTransactionId("Gym authentication rejected"));
         }
         return matched;
     }
@@ -34,7 +35,7 @@ public class AccountService {
     public boolean matchesAny(Credentials credentials) {
         boolean matched = matchingHashAny(credentials).isPresent();
         if (!matched) {
-            LOG.warning("Gym authentication rejected");
+            LOG.warning(withTransactionId("Gym authentication rejected"));
         }
         return matched;
     }
@@ -92,7 +93,12 @@ public class AccountService {
     }
 
     static SecurityException authenticationFailure() {
-        LOG.warning("Gym authentication rejected");
+        LOG.warning(withTransactionId("Gym authentication rejected"));
         return new SecurityException("Invalid credentials or access denied");
+    }
+
+    private static String withTransactionId(String message) {
+        String transactionId = RequestTransactionContext.get();
+        return transactionId == null ? message : message + " transactionId=" + transactionId;
     }
 }

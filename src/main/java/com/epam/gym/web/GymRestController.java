@@ -17,6 +17,8 @@ import com.epam.gym.web.dto.TrainingCreateRequest;
 import com.epam.gym.web.dto.TrainingResponse;
 import com.epam.gym.web.dto.TrainingTypeResponse;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -41,6 +43,7 @@ import java.util.Objects;
 
 @RestController
 @RequestMapping("/api")
+@Tag(name = "Gym REST API", description = "Trainee, trainer, and training operations")
 public class GymRestController {
     private static final String BASIC_PREFIX = "Basic ";
     private final GymFacade gym;
@@ -50,6 +53,7 @@ public class GymRestController {
     }
 
     @PostMapping("/trainees")
+    @Operation(summary = "Register a trainee", description = "Creates a trainee account and returns its generated credentials.")
     public ResponseEntity<CredentialsResponse> registerTrainee(
             @Valid @RequestBody TraineeRegistrationRequest request) {
         var created = gym.createTrainee(RestMapper.toTrainee(request));
@@ -57,6 +61,7 @@ public class GymRestController {
     }
 
     @PostMapping("/trainers")
+    @Operation(summary = "Register a trainer", description = "Creates a trainer account and returns its generated credentials.")
     public ResponseEntity<CredentialsResponse> registerTrainer(
             @Valid @RequestBody TrainerRegistrationRequest request) {
         var created = gym.createTrainer(RestMapper.toTrainer(request));
@@ -64,6 +69,7 @@ public class GymRestController {
     }
 
     @GetMapping("/authentication")
+    @Operation(summary = "Authenticate a trainee or trainer")
     public ResponseEntity<Void> login(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false)
                                       String authorization) {
         Credentials credentials = credentials(authorization);
@@ -72,6 +78,7 @@ public class GymRestController {
     }
 
     @PutMapping("/authentication/password")
+    @Operation(summary = "Change the authenticated account password")
     public ResponseEntity<Void> changePassword(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @Valid @RequestBody ChangePasswordRequest request) {
@@ -80,6 +87,7 @@ public class GymRestController {
     }
 
     @GetMapping("/trainees/{username}")
+    @Operation(summary = "Get the authenticated trainee profile")
     public TraineeProfileResponse traineeProfile(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username) {
@@ -89,6 +97,7 @@ public class GymRestController {
     }
 
     @PutMapping("/trainees/{username}")
+    @Operation(summary = "Update the authenticated trainee profile")
     public TraineeProfileResponse updateTrainee(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username,
@@ -99,6 +108,7 @@ public class GymRestController {
     }
 
     @DeleteMapping("/trainees/{username}")
+    @Operation(summary = "Delete the authenticated trainee profile")
     public ResponseEntity<Void> deleteTrainee(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username) {
@@ -109,6 +119,7 @@ public class GymRestController {
     }
 
     @GetMapping("/trainers/{username}")
+    @Operation(summary = "Get the authenticated trainer profile")
     public TrainerProfileResponse trainerProfile(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username) {
@@ -118,6 +129,7 @@ public class GymRestController {
     }
 
     @PutMapping("/trainers/{username}")
+    @Operation(summary = "Update the authenticated trainer profile")
     public TrainerProfileResponse updateTrainer(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username,
@@ -128,6 +140,7 @@ public class GymRestController {
     }
 
     @GetMapping("/trainees/{username}/unassigned-trainers")
+    @Operation(summary = "List active trainers not assigned to the trainee")
     public List<TrainerSummaryResponse> unassignedTrainers(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username) {
@@ -137,6 +150,7 @@ public class GymRestController {
     }
 
     @PutMapping("/trainees/{username}/trainers")
+    @Operation(summary = "Replace the trainee's trainer assignments")
     public List<TrainerSummaryResponse> replaceTrainers(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username,
@@ -147,6 +161,7 @@ public class GymRestController {
     }
 
     @GetMapping("/trainees/{username}/trainings")
+    @Operation(summary = "List trainee trainings with optional filters")
     public List<TrainingResponse> traineeTrainings(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username,
@@ -161,6 +176,7 @@ public class GymRestController {
     }
 
     @GetMapping("/trainers/{username}/trainings")
+    @Operation(summary = "List trainer trainings with optional filters")
     public List<TrainingResponse> trainerTrainings(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username,
@@ -174,6 +190,7 @@ public class GymRestController {
     }
 
     @PostMapping("/trainings")
+    @Operation(summary = "Add a training for the authenticated participant")
     public ResponseEntity<Void> addTraining(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @Valid @RequestBody TrainingCreateRequest request) {
@@ -183,6 +200,7 @@ public class GymRestController {
     }
 
     @PatchMapping("/trainees/{username}/active")
+    @Operation(summary = "Change the trainee active state")
     public ResponseEntity<Void> setTraineeActive(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username,
@@ -194,6 +212,7 @@ public class GymRestController {
     }
 
     @PatchMapping("/trainers/{username}/active")
+    @Operation(summary = "Change the trainer active state")
     public ResponseEntity<Void> setTrainerActive(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("username") String username,
@@ -205,6 +224,7 @@ public class GymRestController {
     }
 
     @GetMapping("/training-types")
+    @Operation(summary = "List the fixed training type catalog")
     public List<TrainingTypeResponse> trainingTypes(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         requireAuthenticated(credentials(authorization));

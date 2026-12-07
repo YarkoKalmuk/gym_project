@@ -4,6 +4,7 @@ import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.Training;
 import com.epam.gym.entity.TrainingType;
+import com.epam.gym.context.RequestTransactionContext;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.TrainingView;
@@ -42,7 +43,6 @@ public class GymFacade {
         this.trainingTypes = trainingTypes;
     }
 
-    /** Compatibility constructor for callers that only use the original facade operations. */
     public GymFacade(TraineeService trainees, TrainerService trainers, TrainingService trainings, AccountService accounts) {
         this(trainees, trainers, trainings, accounts, null);
     }
@@ -157,15 +157,21 @@ public class GymFacade {
     }
 
     private static void logCommitted(String message) {
+        String event = withTransactionId(message);
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            LOG.info(message);
+            LOG.info(event);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                LOG.info(message);
+                LOG.info(event);
             }
         });
+    }
+
+    private static String withTransactionId(String message) {
+        String transactionId = RequestTransactionContext.get();
+        return transactionId == null ? message : message + " transactionId=" + transactionId;
     }
 }
