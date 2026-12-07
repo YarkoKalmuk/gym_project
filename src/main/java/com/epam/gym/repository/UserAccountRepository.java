@@ -31,6 +31,13 @@ public class UserAccountRepository implements UsernameLookup {
                 .getResultList().stream().findFirst();
     }
 
+    public Optional<String> findPasswordHash(String username) {
+        return entityManager.createQuery(
+                        "select u.passwordHash from UserAccount u where u.username = :username", String.class)
+                .setParameter("username", username)
+                .getResultList().stream().findFirst();
+    }
+
     public boolean replacePassword(String username, String currentHash, String newHash) {
         return entityManager.createQuery("""
                         update UserAccount u set u.passwordHash = :newHash

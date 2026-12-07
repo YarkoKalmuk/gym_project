@@ -31,12 +31,27 @@ public class AccountService {
         return matched;
     }
 
+    public boolean matchesAny(Credentials credentials) {
+        boolean matched = matchingHashAny(credentials).isPresent();
+        if (!matched) {
+            LOG.warning("Gym authentication rejected");
+        }
+        return matched;
+    }
+
+    @Transactional
+    public void changePassword(Credentials credentials, String newPassword) {
+        String currentHash = matchingHashAny(credentials).orElseThrow(AccountService::authenticationFailure);
+        requireNewPassword(newPassword);
+        if (!accounts.replacePassword(credentials.username(), currentHash, passwordEncoder.encode(newPassword))) {
+            throw new IllegalStateException("Password was changed by another operation");
+        }
+    }
+
     @Transactional
     public void changePassword(Credentials credentials, Role role, String newPassword) {
         String currentHash = requireAuthentication(credentials, role);
-        if (newPassword == null || newPassword.isBlank()) {
-            throw new IllegalArgumentException("New password is required");
-        }
+        requireNewPassword(newPassword);
         if (!accounts.replacePassword(credentials.username(), currentHash, passwordEncoder.encode(newPassword))) {
             throw new IllegalStateException("Password was changed by another operation");
         }
@@ -55,6 +70,21 @@ public class AccountService {
         }
         return accounts.findPasswordHash(credentials.username(), role)
                 .filter(hash -> passwordEncoder.matches(credentials.password(), hash));
+    }
+
+    private Optional<String> matchingHashAny(Credentials credentials) {
+        if (credentials == null || credentials.username() == null || credentials.username().isBlank()
+                || credentials.password() == null || credentials.password().isBlank()) {
+            return Optional.empty();
+        }
+        return accounts.findPasswordHash(credentials.username())
+                .filter(hash -> passwordEncoder.matches(credentials.password(), hash));
+    }
+
+    private static void requireNewPassword(String newPassword) {
+        if (newPassword == null || newPassword.isBlank()) {
+            throw new IllegalArgumentException("New password is required");
+        }
     }
 
     String requireAuthentication(Credentials credentials, Role role) {

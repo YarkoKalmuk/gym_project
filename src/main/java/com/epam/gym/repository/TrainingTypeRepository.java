@@ -8,11 +8,17 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
 
 import java.util.Locale;
+import java.util.List;
 
 @Repository
 public class TrainingTypeRepository {
     @PersistenceContext
     private EntityManager entityManager;
+
+    public List<TrainingType> findAll() {
+        return entityManager.createQuery("from TrainingType t order by t.name", TrainingType.class)
+                .getResultList();
+    }
 
     public TrainingType require(TrainingType type) {
         if (type == null || type.getName() == null || type.getName().isBlank()) {

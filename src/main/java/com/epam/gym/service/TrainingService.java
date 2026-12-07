@@ -73,15 +73,18 @@ public class TrainingService {
         }
         TraineeService.requireText(traineeUsername, "Trainee username is required");
         TraineeService.requireText(trainerUsername, "Trainer username is required");
-        TraineeService.requireText(type, "Training type is required");
+        var trainee = trainees.requireByUsername(traineeUsername);
+        var trainer = trainers.requireByUsername(trainerUsername);
+        String trainingTypeName = type == null ? trainer.getSpecialization().getName() : type;
+        TraineeService.requireText(trainingTypeName, "Training type is required");
         var training = new Training();
-        training.setTraineeId(trainees.requireByUsername(traineeUsername).getUserId());
-        training.setTrainerId(trainers.requireByUsername(trainerUsername).getUserId());
+        training.setTraineeId(trainee.getUserId());
+        training.setTrainerId(trainer.getUserId());
         training.setName(name);
         training.setDate(date);
         training.setDurationMinutes(durationMinutes);
         var trainingType = new TrainingType();
-        trainingType.setName(type);
+        trainingType.setName(trainingTypeName);
         training.setType(trainingType);
         return repository.create(training);
     }

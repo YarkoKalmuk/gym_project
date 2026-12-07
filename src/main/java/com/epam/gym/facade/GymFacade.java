@@ -3,6 +3,7 @@ package com.epam.gym.facade;
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.Training;
+import com.epam.gym.entity.TrainingType;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.TrainingView;
@@ -11,7 +12,9 @@ import com.epam.gym.service.AccountService;
 import com.epam.gym.service.TraineeService;
 import com.epam.gym.service.TrainerService;
 import com.epam.gym.service.TrainingService;
+import com.epam.gym.service.TrainingTypeService;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -27,12 +30,21 @@ public class GymFacade {
     private final TrainerService trainers;
     private final TrainingService trainings;
     private final AccountService accounts;
+    private final TrainingTypeService trainingTypes;
 
-    public GymFacade(TraineeService trainees, TrainerService trainers, TrainingService trainings, AccountService accounts) {
+    @Autowired
+    public GymFacade(TraineeService trainees, TrainerService trainers, TrainingService trainings,
+                     AccountService accounts, TrainingTypeService trainingTypes) {
         this.trainees = trainees;
         this.trainers = trainers;
         this.trainings = trainings;
         this.accounts = accounts;
+        this.trainingTypes = trainingTypes;
+    }
+
+    /** Compatibility constructor for callers that only use the original facade operations. */
+    public GymFacade(TraineeService trainees, TrainerService trainers, TrainingService trainings, AccountService accounts) {
+        this(trainees, trainers, trainings, accounts, null);
     }
 
     public Trainee createTrainee(Trainee trainee) {
@@ -53,6 +65,22 @@ public class GymFacade {
 
     public boolean matchesTrainer(Credentials credentials) {
         return accounts.matches(credentials, Role.TRAINER);
+    }
+
+    public boolean matchesAny(Credentials credentials) {
+        return accounts.matchesAny(credentials);
+    }
+
+    public void changePassword(Credentials credentials, String newPassword) {
+        accounts.changePassword(credentials, newPassword);
+        logCommitted("Account password changed");
+    }
+
+    public List<TrainingType> trainingTypes() {
+        if (trainingTypes == null) {
+            throw new IllegalStateException("Training type service is unavailable");
+        }
+        return trainingTypes.findAll();
     }
 
     public ProfileView<Trainee, Trainer> findTraineeByUsername(Credentials credentials) {

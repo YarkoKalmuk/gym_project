@@ -70,11 +70,10 @@ public class TraineeService {
     @Transactional
     public ProfileView<Trainee, Trainer> updateTrainee(Credentials credentials, Trainee update) {
         accounts.requireAuthentication(credentials, Role.TRAINEE);
-        if (update == null || update.getDateOfBirth() == null) {
-            throw new IllegalArgumentException("Trainee details and date of birth are required");
+        if (update == null) {
+            throw new IllegalArgumentException("Trainee details are required");
         }
         validateNames(update.getFirstName(), update.getLastName());
-        requireText(update.getAddress(), "Address is required");
 
         var trainee = repository.requireByUsername(credentials.username());
         trainee.setFirstName(update.getFirstName());

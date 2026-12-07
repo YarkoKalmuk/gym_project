@@ -1,0 +1,242 @@
+package com.epam.gym.web;
+
+import com.epam.gym.facade.GymFacade;
+import com.epam.gym.model.Credentials;
+import com.epam.gym.web.dto.ActiveStateRequest;
+import com.epam.gym.web.dto.ChangePasswordRequest;
+import com.epam.gym.web.dto.CredentialsResponse;
+import com.epam.gym.web.dto.TraineeProfileResponse;
+import com.epam.gym.web.dto.TraineeRegistrationRequest;
+import com.epam.gym.web.dto.TraineeUpdateRequest;
+import com.epam.gym.web.dto.TrainerListUpdateRequest;
+import com.epam.gym.web.dto.TrainerProfileResponse;
+import com.epam.gym.web.dto.TrainerRegistrationRequest;
+import com.epam.gym.web.dto.TrainerSummaryResponse;
+import com.epam.gym.web.dto.TrainerUpdateRequest;
+import com.epam.gym.web.dto.TrainingCreateRequest;
+import com.epam.gym.web.dto.TrainingResponse;
+import com.epam.gym.web.dto.TrainingTypeResponse;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.Base64;
+import java.util.List;
+import java.util.Objects;
+
+@RestController
+@RequestMapping("/api")
+public class GymRestController {
+    private static final String BASIC_PREFIX = "Basic ";
+    private final GymFacade gym;
+
+    public GymRestController(GymFacade gym) {
+        this.gym = gym;
+    }
+
+    @PostMapping("/trainees")
+    public ResponseEntity<CredentialsResponse> registerTrainee(
+            @Valid @RequestBody TraineeRegistrationRequest request) {
+        var created = gym.createTrainee(RestMapper.toTrainee(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(RestMapper.credentials(created));
+    }
+
+    @PostMapping("/trainers")
+    public ResponseEntity<CredentialsResponse> registerTrainer(
+            @Valid @RequestBody TrainerRegistrationRequest request) {
+        var created = gym.createTrainer(RestMapper.toTrainer(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(RestMapper.credentials(created));
+    }
+
+    @GetMapping("/authentication")
+    public ResponseEntity<Void> login(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false)
+                                      String authorization) {
+        Credentials credentials = credentials(authorization);
+        requireAuthenticated(credentials);
+        return ResponseEntity.ok().build();
+    }
+
+    @PutMapping("/authentication/password")
+    public ResponseEntity<Void> changePassword(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        gym.changePassword(credentials(authorization), request.newPassword());
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/trainees/{username}")
+    public TraineeProfileResponse traineeProfile(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        return RestMapper.traineeProfile(gym.findTraineeByUsername(credentials));
+    }
+
+    @PutMapping("/trainees/{username}")
+    public TraineeProfileResponse updateTrainee(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username,
+            @Valid @RequestBody TraineeUpdateRequest request) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        return RestMapper.traineeProfile(gym.updateTrainee(credentials, RestMapper.toTrainee(request)));
+    }
+
+    @DeleteMapping("/trainees/{username}")
+    public ResponseEntity<Void> deleteTrainee(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        gym.deleteTraineeByUsername(credentials);
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/trainers/{username}")
+    public TrainerProfileResponse trainerProfile(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        return RestMapper.trainerProfile(gym.findTrainerByUsername(credentials));
+    }
+
+    @PutMapping("/trainers/{username}")
+    public TrainerProfileResponse updateTrainer(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username,
+            @Valid @RequestBody TrainerUpdateRequest request) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        return RestMapper.trainerProfile(gym.updateTrainer(credentials, RestMapper.toTrainer(request)));
+    }
+
+    @GetMapping("/trainees/{username}/unassigned-trainers")
+    public List<TrainerSummaryResponse> unassignedTrainers(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        return RestMapper.trainers(gym.findUnassignedTrainers(credentials));
+    }
+
+    @PutMapping("/trainees/{username}/trainers")
+    public List<TrainerSummaryResponse> replaceTrainers(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username,
+            @Valid @RequestBody TrainerListUpdateRequest request) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        return RestMapper.trainers(gym.replaceTraineeTrainers(credentials, request.trainers()));
+    }
+
+    @GetMapping("/trainees/{username}/trainings")
+    public List<TrainingResponse> traineeTrainings(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username,
+            @RequestParam(name = "periodFrom", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodFrom,
+            @RequestParam(name = "periodTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodTo,
+            @RequestParam(name = "trainerName", required = false) String trainerName,
+            @RequestParam(name = "trainingType", required = false) String trainingType) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        return gym.findTraineeTrainings(credentials, periodFrom, periodTo, trainerName, trainingType)
+                .stream().map(RestMapper::traineeTraining).toList();
+    }
+
+    @GetMapping("/trainers/{username}/trainings")
+    public List<TrainingResponse> trainerTrainings(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username,
+            @RequestParam(name = "periodFrom", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodFrom,
+            @RequestParam(name = "periodTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodTo,
+            @RequestParam(name = "traineeName", required = false) String traineeName) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        return gym.findTrainerTrainings(credentials, periodFrom, periodTo, traineeName)
+                .stream().map(RestMapper::trainerTraining).toList();
+    }
+
+    @PostMapping("/trainings")
+    public ResponseEntity<Void> addTraining(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody TrainingCreateRequest request) {
+        gym.addTraining(credentials(authorization), request.traineeUsername(), request.trainerUsername(),
+                request.trainingName(), request.trainingDate(), null, request.trainingDuration());
+        return ResponseEntity.ok().build();
+    }
+
+    @PatchMapping("/trainees/{username}/active")
+    public ResponseEntity<Void> setTraineeActive(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username,
+            @Valid @RequestBody ActiveStateRequest request) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        gym.setTraineeActive(credentials, request.active());
+        return ResponseEntity.ok().build();
+    }
+
+    @PatchMapping("/trainers/{username}/active")
+    public ResponseEntity<Void> setTrainerActive(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable("username") String username,
+            @Valid @RequestBody ActiveStateRequest request) {
+        Credentials credentials = credentials(authorization);
+        requirePathOwner(username, credentials);
+        gym.setTrainerActive(credentials, request.active());
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/training-types")
+    public List<TrainingTypeResponse> trainingTypes(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        requireAuthenticated(credentials(authorization));
+        return gym.trainingTypes().stream().map(RestMapper::trainingType).toList();
+    }
+
+    private void requireAuthenticated(Credentials credentials) {
+        if (!gym.matchesAny(credentials)) {
+            throw new SecurityException("Invalid credentials or access denied");
+        }
+    }
+
+    private static void requirePathOwner(String username, Credentials credentials) {
+        if (!Objects.equals(username, credentials.username())) {
+            throw new SecurityException("Invalid credentials or access denied");
+        }
+    }
+
+    private static Credentials credentials(String authorization) {
+        if (authorization == null || !authorization.startsWith(BASIC_PREFIX)) {
+            throw new SecurityException("Authentication is required");
+        }
+        try {
+            String decoded = new String(Base64.getDecoder().decode(authorization.substring(BASIC_PREFIX.length())),
+                    StandardCharsets.UTF_8);
+            int separator = decoded.indexOf(':');
+            if (separator < 1 || separator == decoded.length() - 1) {
+                throw new IllegalArgumentException("Invalid Basic authorization value");
+            }
+            return new Credentials(decoded.substring(0, separator), decoded.substring(separator + 1));
+        } catch (IllegalArgumentException exception) {
+            throw new SecurityException("Invalid credentials or access denied");
+        }
+    }
+}
