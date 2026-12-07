@@ -21,6 +21,11 @@ starts Spring, initializes and validates the database schema, and closes the
 context. The default H2 database lives at `./data/gym` relative to the working
 directory. Application changes persist across restarts.
 
+To start the REST server, run `com.epam.gym.RestApplication.main` in IntelliJ.
+It serves the API on port `8080` by default; set `server.port` in the configured
+properties file to change the port. The REST application uses an embedded
+Tomcat server and the same persistent database configuration.
+
 ## Database configuration
 
 Set `gym.config` to load an external properties file.
