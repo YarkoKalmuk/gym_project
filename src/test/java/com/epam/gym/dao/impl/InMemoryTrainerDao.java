@@ -1,12 +1,13 @@
 package com.epam.gym.dao.impl;
 
-import com.epam.gym.dao.TrainerDao;
-import com.epam.gym.model.Trainer;
+import com.epam.gym.repository.TrainerRepository;
+import com.epam.gym.entity.Trainer;
+import com.epam.gym.entity.Trainee;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 import java.util.*;
 
-public class InMemoryTrainerDao implements TrainerDao {
+public class InMemoryTrainerDao implements TrainerRepository {
     private final Map<Long, Trainer> storage;
     private final IdGenerator idGenerator = new IdGenerator();
 
@@ -48,5 +49,21 @@ public class InMemoryTrainerDao implements TrainerDao {
         }
         storage.put(id, entity);
         return entity;
+    }
+
+    @Override
+    public Trainer requireByUsername(String username) {
+        return storage.values().stream().filter(profile -> username.equals(profile.getUsername()))
+                .findFirst().orElseThrow();
+    }
+
+    @Override
+    public List<Trainee> assignedTrainees(Long trainerId) {
+        throw new UnsupportedOperationException("Assignments require the Hibernate repository");
+    }
+
+    @Override
+    public List<Trainer> unassignedTrainers(Long traineeId) {
+        throw new UnsupportedOperationException("Assignments require the Hibernate repository");
     }
 }

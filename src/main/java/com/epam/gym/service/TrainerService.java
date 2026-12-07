@@ -1,43 +1,75 @@
 package com.epam.gym.service;
 
-import com.epam.gym.dao.TrainerDao;
-import com.epam.gym.model.Trainer;
+import com.epam.gym.entity.Trainee;
+import com.epam.gym.entity.Trainer;
+import com.epam.gym.model.Credentials;
+import com.epam.gym.model.ProfileView;
+import com.epam.gym.repository.Role;
+import com.epam.gym.repository.TrainerRepository;
+
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.NoSuchElementException;
 
 @Service
 public class TrainerService {
-    private final TrainerDao dao;
+    private final TrainerRepository repository;
     private final CredentialGenerator credentials;
+    private final AccountService accounts;
 
-    public TrainerService(TrainerDao dao, CredentialGenerator credentials) {
-        this.dao = dao;
+    public TrainerService(TrainerRepository repository, CredentialGenerator credentials, AccountService accounts) {
+        this.repository = repository;
         this.credentials = credentials;
+        this.accounts = accounts;
     }
 
     public Trainer create(Trainer profile) {
         if (profile == null || profile.getUserId() != null) {
             throw new IllegalArgumentException("New profile must be non-null and have no ID");
         }
-        profile.setUsername(credentials.generateUsername(profile.getFirstName(), profile.getLastName()));
-        profile.setPassword(credentials.generatePassword());
-        return dao.create(profile);
+        return credentials.register(() -> {
+            profile.setUsername(credentials.generateUsername(profile.getFirstName(), profile.getLastName()));
+            profile.setPassword(credentials.generatePassword());
+            return repository.create(profile);
+        });
     }
 
     public Trainer update(Trainer profile) {
         var existing = findById(profile.getUserId());
         profile.setUsername(existing.getUsername());
         profile.setPassword(existing.getPassword());
-        return dao.update(profile);
+        return repository.update(profile);
     }
 
     public Trainer findById(Long id) {
-        return dao.findById(id).orElseThrow(() -> new NoSuchElementException("Trainer not found: " + id));
+        return repository.findById(id).orElseThrow(() -> new NoSuchElementException("Trainer not found: " + id));
     }
 
     public List<Trainer> findAll() {
-        return dao.findAll();
+        return repository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileView<Trainer, Trainee> trainerProfile(Credentials credentials) {
+        accounts.requireAuthentication(credentials, Role.TRAINER);
+        var profile = repository.requireByUsername(credentials.username());
+        return new ProfileView<>(profile, repository.assignedTrainees(profile.getUserId()));
+    }
+
+    @Transactional
+    public ProfileView<Trainer, Trainee> updateTrainer(Credentials credentials, Trainer update) {
+        accounts.requireAuthentication(credentials, Role.TRAINER);
+        if (update == null) {
+            throw new IllegalArgumentException("Trainer details are required");
+        }
+        TraineeService.validateNames(update.getFirstName(), update.getLastName());
+
+        var trainer = repository.requireByUsername(credentials.username());
+        trainer.setFirstName(update.getFirstName());
+        trainer.setLastName(update.getLastName());
+        trainer.setActive(update.isActive());
+        return new ProfileView<>(repository.update(trainer), repository.assignedTrainees(trainer.getUserId()));
     }
 }

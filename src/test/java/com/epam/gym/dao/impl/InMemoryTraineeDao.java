@@ -1,12 +1,13 @@
 package com.epam.gym.dao.impl;
 
-import com.epam.gym.dao.TraineeDao;
-import com.epam.gym.model.Trainee;
+import com.epam.gym.repository.TraineeRepository;
+import com.epam.gym.entity.Trainee;
+import com.epam.gym.entity.Trainer;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 import java.util.*;
 
-public class InMemoryTraineeDao implements TraineeDao {
+public class InMemoryTraineeDao implements TraineeRepository {
     private final Map<Long, Trainee> storage;
     private final IdGenerator idGenerator = new IdGenerator();
 
@@ -56,5 +57,22 @@ public class InMemoryTraineeDao implements TraineeDao {
         if (storage.remove(id) == null) {
             throw new NoSuchElementException("Trainee not found: " + id);
         }
+    }
+
+    @Override
+    public Trainee requireByUsername(String username) {
+        return storage.values().stream().filter(profile -> username.equals(profile.getUsername()))
+                .findFirst().orElseThrow();
+    }
+
+    @Override
+    public List<Trainer> assignedTrainers(Long traineeId) {
+        return List.copyOf(findById(traineeId).orElseThrow().getTrainers());
+    }
+
+    @Override
+    public void replaceTrainers(Trainee trainee, List<Trainer> trainers) {
+        trainee.getTrainers().clear();
+        trainee.getTrainers().addAll(trainers);
     }
 }

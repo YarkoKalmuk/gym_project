@@ -1,6 +1,6 @@
 package com.epam.gym.dao.impl;
 
-import com.epam.gym.model.Trainee;
+import com.epam.gym.entity.Trainee;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;

@@ -1,10 +1,10 @@
 package com.epam.gym.storage;
 
 import com.epam.gym.config.InMemoryTestConfig;
-import com.epam.gym.dao.TraineeDao;
-import com.epam.gym.dao.TrainerDao;
-import com.epam.gym.dao.TrainingDao;
-import com.epam.gym.model.Trainee;
+import com.epam.gym.repository.TraineeRepository;
+import com.epam.gym.repository.TrainerRepository;
+import com.epam.gym.repository.TrainingRepository;
+import com.epam.gym.entity.Trainee;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -31,9 +31,9 @@ class StorageInitializerIT {
                     new MapPropertySource("externalConfig", Map.of("gym.config", properties.toUri().toString())));
             context.register(InMemoryTestConfig.class);
             context.refresh();
-            var trainees = context.getBean(TraineeDao.class);
-            var trainers = context.getBean(TrainerDao.class);
-            var trainings = context.getBean(TrainingDao.class);
+            var trainees = context.getBean(TraineeRepository.class);
+            var trainers = context.getBean(TrainerRepository.class);
+            var trainings = context.getBean(TrainingRepository.class);
             var trainee = trainees.findById(1L).orElseThrow();
             assertEquals("Emma", trainee.getFirstName());
             assertEquals("2000-05-12", trainee.getDateOfBirth().toString());
@@ -46,7 +46,7 @@ class StorageInitializerIT {
             assertEquals(2L, created.getUserId());
             assertSame(created, context.getBean("traineeStorage", Map.class).get(2L));
             trainees.deleteById(1L);
-            assertTrue(context.getBean(TraineeDao.class).findById(1L).isEmpty());
+            assertTrue(context.getBean(TraineeRepository.class).findById(1L).isEmpty());
             assertEquals(1, trainees.findAll().size());
         }
     }

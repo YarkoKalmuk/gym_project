@@ -26,7 +26,7 @@ import java.util.UUID;
 @Configuration
 @EnableTransactionManagement
 @PropertySource("${gym.config:classpath:application.properties}")
-@ComponentScan({"com.epam.gym.persistence", "com.epam.gym.service", "com.epam.gym.facade"})
+@ComponentScan({"com.epam.gym.repository", "com.epam.gym.service", "com.epam.gym.facade"})
 public class AppConfig {
 
     @Bean
@@ -56,7 +56,7 @@ public class AppConfig {
         DatabaseLogging.restrictJdbcDiagnostics();
         var factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(dataSource);
-        factory.setPackagesToScan("com.epam.gym.persistence");
+        factory.setPackagesToScan("com.epam.gym.entity");
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "validate"));
         return factory;

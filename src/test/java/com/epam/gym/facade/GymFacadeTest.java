@@ -2,12 +2,14 @@ package com.epam.gym.facade;
 
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
-import com.epam.gym.model.Trainee;
-import com.epam.gym.model.Trainer;
-import com.epam.gym.model.Training;
+import com.epam.gym.entity.Trainee;
+import com.epam.gym.entity.Trainer;
+import com.epam.gym.entity.Training;
 import com.epam.gym.model.TrainingView;
-import com.epam.gym.service.GymOperations;
-import com.epam.gym.service.GymRegistration;
+import com.epam.gym.service.AccountService;
+import com.epam.gym.service.TraineeService;
+import com.epam.gym.service.TrainerService;
+import com.epam.gym.service.TrainingService;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -17,29 +19,31 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
-import static com.epam.gym.dao.GymOperationsDao.Role.TRAINEE;
-import static com.epam.gym.dao.GymOperationsDao.Role.TRAINER;
+import static com.epam.gym.repository.Role.TRAINEE;
+import static com.epam.gym.repository.Role.TRAINER;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class GymFacadeTest {
     private static final Credentials CREDENTIALS = new Credentials("user", "secret");
-    private final GymRegistration registration = mock(GymRegistration.class);
-    private final GymOperations operations = mock(GymOperations.class);
-    private final GymFacade facade = new GymFacade(registration, operations);
+    private final TraineeService traineeService = mock(TraineeService.class);
+    private final TrainerService trainerService = mock(TrainerService.class);
+    private final TrainingService trainingService = mock(TrainingService.class);
+    private final AccountService accounts = mock(AccountService.class);
+    private final GymFacade facade = new GymFacade(traineeService, trainerService, trainingService, accounts);
 
     @Test
     void routesRegistrationAndRoleMatching() {
         var trainee = new Trainee();
         var trainer = new Trainer();
-        when(registration.createTrainee(trainee)).thenReturn(trainee);
-        when(registration.createTrainer(trainer)).thenReturn(trainer);
-        when(operations.matches(CREDENTIALS, TRAINEE)).thenReturn(true);
+        when(traineeService.create(trainee)).thenReturn(trainee);
+        when(trainerService.create(trainer)).thenReturn(trainer);
+        when(accounts.matches(CREDENTIALS, TRAINEE)).thenReturn(true);
         assertSame(trainee, facade.createTrainee(trainee));
         assertSame(trainer, facade.createTrainer(trainer));
         assertTrue(facade.matchesTrainee(CREDENTIALS));
         assertFalse(facade.matchesTrainer(CREDENTIALS));
-        verify(operations).matches(CREDENTIALS, TRAINER);
+        verify(accounts).matches(CREDENTIALS, TRAINER);
     }
 
     @Test
@@ -48,10 +52,10 @@ class GymFacadeTest {
         var trainer = new Trainer();
         var traineeView = new ProfileView<Trainee, Trainer>(trainee, List.of());
         var trainerView = new ProfileView<Trainer, Trainee>(trainer, List.of());
-        when(operations.traineeProfile(CREDENTIALS)).thenReturn(traineeView);
-        when(operations.trainerProfile(CREDENTIALS)).thenReturn(trainerView);
-        when(operations.updateTrainee(CREDENTIALS, trainee)).thenReturn(traineeView);
-        when(operations.updateTrainer(CREDENTIALS, trainer)).thenReturn(trainerView);
+        when(traineeService.traineeProfile(CREDENTIALS)).thenReturn(traineeView);
+        when(trainerService.trainerProfile(CREDENTIALS)).thenReturn(trainerView);
+        when(traineeService.updateTrainee(CREDENTIALS, trainee)).thenReturn(traineeView);
+        when(trainerService.updateTrainer(CREDENTIALS, trainer)).thenReturn(trainerView);
 
         assertSame(traineeView, facade.findTraineeByUsername(CREDENTIALS));
         assertSame(trainerView, facade.findTrainerByUsername(CREDENTIALS));
@@ -63,11 +67,11 @@ class GymFacadeTest {
         facade.setTrainerActive(CREDENTIALS, false);
         facade.deleteTraineeByUsername(CREDENTIALS);
 
-        verify(operations).changePassword(CREDENTIALS, TRAINEE, "new");
-        verify(operations).changePassword(CREDENTIALS, TRAINER, "new");
-        verify(operations).changeActiveState(CREDENTIALS, TRAINEE, true);
-        verify(operations).changeActiveState(CREDENTIALS, TRAINER, false);
-        verify(operations).deleteTrainee(CREDENTIALS);
+        verify(accounts).changePassword(CREDENTIALS, TRAINEE, "new");
+        verify(accounts).changePassword(CREDENTIALS, TRAINER, "new");
+        verify(accounts).changeActiveState(CREDENTIALS, TRAINEE, true);
+        verify(accounts).changeActiveState(CREDENTIALS, TRAINER, false);
+        verify(traineeService).deleteTrainee(CREDENTIALS);
     }
 
     @Test
@@ -77,12 +81,12 @@ class GymFacadeTest {
         var trainers = List.of(new Trainer());
         var requested = List.of("trainer");
         var training = new Training();
-        when(operations.trainings(CREDENTIALS, TRAINEE, date, date, "Trainer", "yoga")).thenReturn(history);
-        when(operations.trainings(CREDENTIALS, TRAINER, date, date, "Trainee", null)).thenReturn(history);
-        when(operations.addTraining(CREDENTIALS, "trainee", "trainer", "Session", date, "yoga", 30))
+        when(trainingService.trainings(CREDENTIALS, TRAINEE, date, date, "Trainer", "yoga")).thenReturn(history);
+        when(trainingService.trainings(CREDENTIALS, TRAINER, date, date, "Trainee", null)).thenReturn(history);
+        when(trainingService.addTraining(CREDENTIALS, "trainee", "trainer", "Session", date, "yoga", 30))
                 .thenReturn(training);
-        when(operations.unassignedTrainers(CREDENTIALS)).thenReturn(trainers);
-        when(operations.replaceTrainers(CREDENTIALS, requested)).thenReturn(trainers);
+        when(traineeService.unassignedTrainers(CREDENTIALS)).thenReturn(trainers);
+        when(traineeService.replaceTrainers(CREDENTIALS, requested)).thenReturn(trainers);
 
         assertSame(history, facade.findTraineeTrainings(CREDENTIALS, date, date, "Trainer", "yoga"));
         assertSame(history, facade.findTrainerTrainings(CREDENTIALS, date, date, "Trainee"));

@@ -1,6 +1,6 @@
 package com.epam.gym.storage;
 
-import com.epam.gym.model.*;
+import com.epam.gym.entity.*;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.core.io.DefaultResourceLoader;
 

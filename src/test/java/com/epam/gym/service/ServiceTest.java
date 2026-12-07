@@ -3,7 +3,7 @@ package com.epam.gym.service;
 import com.epam.gym.dao.impl.InMemoryTraineeDao;
 import com.epam.gym.dao.impl.InMemoryTrainerDao;
 import com.epam.gym.dao.impl.InMemoryTrainingDao;
-import com.epam.gym.model.*;
+import com.epam.gym.entity.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -25,9 +25,9 @@ class ServiceTest {
         var credentials = new CredentialGenerator(username ->
                 traineeDao.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername()))
                 || trainerDao.findAll().stream().anyMatch(profile -> username.equals(profile.getUsername())));
-        trainees = new TraineeService(traineeDao, credentials);
-        trainers = new TrainerService(trainerDao, credentials);
-        trainings = new TrainingService(new InMemoryTrainingDao(new HashMap<>()));
+        trainees = new TraineeService(traineeDao, credentials, null, trainerDao);
+        trainers = new TrainerService(trainerDao, credentials, null);
+        trainings = new TrainingService(new InMemoryTrainingDao(new HashMap<>()), null, traineeDao, trainerDao);
     }
 
     private Trainee trainee() {

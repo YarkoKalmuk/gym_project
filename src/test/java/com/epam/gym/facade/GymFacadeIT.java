@@ -2,11 +2,11 @@ package com.epam.gym.facade;
 
 import com.epam.gym.config.AppConfig;
 import com.epam.gym.model.Credentials;
-import com.epam.gym.model.Trainee;
-import com.epam.gym.model.Trainer;
-import com.epam.gym.model.TrainingType;
+import com.epam.gym.entity.Trainee;
+import com.epam.gym.entity.Trainer;
+import com.epam.gym.entity.TrainingType;
 import com.epam.gym.model.TrainingView;
-import com.epam.gym.model.User;
+import com.epam.gym.entity.User;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

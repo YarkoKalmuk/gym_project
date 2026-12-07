@@ -1,12 +1,20 @@
 package com.epam.gym.service;
 
-import com.epam.gym.dao.UsernameLookup;
+import com.epam.gym.repository.UsernameLookup;
+
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.security.SecureRandom;
+import java.sql.SQLException;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
 
 @Component
 public class CredentialGenerator {
+    private static final Logger LOG = Logger.getLogger(CredentialGenerator.class.getName());
+    private static final int MAX_ATTEMPTS = 3;
+    private static final String UNIQUE_VIOLATION = "23505";
     private static final String CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private final SecureRandom random = new SecureRandom();
     private final UsernameLookup usernames;
@@ -34,5 +42,31 @@ public class CredentialGenerator {
             password.append(CHARACTERS.charAt(random.nextInt(CHARACTERS.length())));
         }
         return password.toString();
+    }
+
+    <T> T register(Supplier<T> create) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return create.get();
+        }
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                return create.get();
+            } catch (RuntimeException exception) {
+                if (!isUniqueViolation(exception)) {
+                    throw exception;
+                }
+                LOG.fine("Registration encountered a concurrent username allocation");
+            }
+        }
+        throw new IllegalStateException("Could not allocate a unique username");
+    }
+
+    private static boolean isUniqueViolation(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlException && UNIQUE_VIOLATION.equals(sqlException.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

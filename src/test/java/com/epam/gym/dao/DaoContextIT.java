@@ -1,12 +1,15 @@
 package com.epam.gym.dao;
 
 import com.epam.gym.config.AppConfig;
+import com.epam.gym.repository.TraineeRepository;
+import com.epam.gym.repository.TrainerRepository;
+import com.epam.gym.repository.TrainingRepository;
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
-import com.epam.gym.model.Trainee;
-import com.epam.gym.model.Trainer;
-import com.epam.gym.model.Training;
-import com.epam.gym.model.TrainingType;
+import com.epam.gym.entity.Trainee;
+import com.epam.gym.entity.Trainer;
+import com.epam.gym.entity.Training;
+import com.epam.gym.entity.TrainingType;
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -54,11 +57,11 @@ class DaoContextIT {
 
             assertFalse(gym.matchesTrainee(credentials(trainee)));
 
-            assertTrue(context.getBean(TraineeDao.class).findById(trainee.getUserId()).isEmpty());
-            assertTrue(context.getBean(TrainingDao.class).findById(deletedTraining.getId()).isEmpty());
-            assertEquals(List.of(retainedTraining), context.getBean(TrainingDao.class).findAll());
-            assertEquals(List.of(otherTrainee), context.getBean(TraineeDao.class).findAll());
-            assertEquals(List.of(trainer), context.getBean(TrainerDao.class).findAll());
+            assertTrue(context.getBean(TraineeRepository.class).findById(trainee.getUserId()).isEmpty());
+            assertTrue(context.getBean(TrainingRepository.class).findById(deletedTraining.getId()).isEmpty());
+            assertEquals(List.of(retainedTraining), context.getBean(TrainingRepository.class).findAll());
+            assertEquals(List.of(otherTrainee), context.getBean(TraineeRepository.class).findAll());
+            assertEquals(List.of(trainer), context.getBean(TrainerRepository.class).findAll());
             assertEquals(List.of(otherTrainee.getUserId()),
                     jdbc.queryForList("select trainee_id from trainee_trainer", Long.class));
             assertEquals(List.of(otherTrainee.getUsername(), trainer.getUsername()),
@@ -79,7 +82,7 @@ class DaoContextIT {
                 status.setRollbackOnly();
             });
 
-            assertTrue(context.getBean(TraineeDao.class).findAll().isEmpty());
+            assertTrue(context.getBean(TraineeRepository.class).findAll().isEmpty());
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
             assertEquals(0, jdbc.queryForObject("select count(*) from users", Integer.class));
         }
@@ -109,7 +112,7 @@ class DaoContextIT {
 
             assertTrue(gym.matchesTrainee(credentials));
             assertEquals(List.of(trainer), gym.findTraineeByUsername(credentials).assignments());
-            assertEquals(List.of(training), context.getBean(TrainingDao.class).findAll());
+            assertEquals(List.of(training), context.getBean(TrainingRepository.class).findAll());
         }
     }
 
@@ -170,7 +173,7 @@ class DaoContextIT {
             concurrentWrite.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
             transactions.executeWithoutResult(status -> {
-                var dao = context.getBean(TraineeDao.class);
+                var dao = context.getBean(TraineeRepository.class);
                 var loaded = dao.findById(trainee.getUserId()).orElseThrow();
                 concurrentWrite.executeWithoutResult(inner -> gym.changeTraineePassword(credentials, "new password"));
                 loaded.setFirstName("Updated");
@@ -181,6 +184,23 @@ class DaoContextIT {
             var updatedCredentials = new Credentials(credentials.username(), "new password");
             assertFalse(gym.matchesTrainee(credentials));
             assertEquals("Updated", gym.findTraineeByUsername(updatedCredentials).profile().getFirstName());
+        }
+    }
+
+    @Test
+    void readsUpdatedActiveStateAfterLoadingProfileInSameTransaction() {
+        try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+            var gym = context.getBean(GymFacade.class);
+            var credentials = credentials(register(gym, "Trainee"));
+            var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+
+            transactions.executeWithoutResult(status -> {
+                assertFalse(gym.findTraineeByUsername(credentials).profile().isActive());
+                gym.setTraineeActive(credentials, true);
+                assertTrue(gym.findTraineeByUsername(credentials).profile().isActive());
+            });
+
+            assertTrue(gym.findTraineeByUsername(credentials).profile().isActive());
         }
     }
 
@@ -213,7 +233,7 @@ class DaoContextIT {
             };
             logger.addHandler(handler);
             try {
-                var dao = context.getBean(TraineeDao.class);
+                var dao = context.getBean(TraineeRepository.class);
                 assertThrows(RuntimeException.class, () -> dao.create(duplicate));
             } finally {
                 logger.removeHandler(handler);

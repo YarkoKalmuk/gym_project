@@ -11,7 +11,6 @@ final class DatabaseLogging {
     }
 
     static void restrictJdbcDiagnostics() {
-        // Hibernate emits the SQL state separately from the driver's potentially sensitive diagnostic.
         JDBC_ERRORS.setFilter(record -> record.getThrown() == null && record.getMessage() != null
                 && SQL_STATE_MESSAGE.matcher(record.getMessage()).matches());
     }

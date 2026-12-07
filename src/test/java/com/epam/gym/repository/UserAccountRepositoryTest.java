@@ -1,0 +1,61 @@
+package com.epam.gym.repository;
+
+import com.epam.gym.entity.UserAccount;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.Query;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Optional;
+
+import static com.epam.gym.repository.Role.TRAINEE;
+import static com.epam.gym.repository.Role.TRAINER;
+import static com.epam.gym.repository.PersistenceTestSupport.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class UserAccountRepositoryTest {
+    private final EntityManager manager = mock(EntityManager.class);
+    private final UserAccountRepository dao = new UserAccountRepository();
+
+    UserAccountRepositoryTest() {
+        injectEntityManager(dao, manager);
+    }
+
+    @Test
+    void usernameLookupAndRoleSpecificHashQueryUseBoundParameters() {
+        var usernameQuery = query(manager, Long.class, List.of(1L));
+        var hashQuery = query(manager, String.class, List.of("hash"));
+        assertTrue(dao.exists("name"));
+        assertEquals(Optional.of("hash"), dao.findPasswordHash("name", TRAINEE));
+        assertEquals(Optional.of("hash"), dao.findPasswordHash("name", TRAINER));
+        verify(usernameQuery).setParameter("username", "name");
+        verify(hashQuery, times(2)).setParameter("username", "name");
+        verify(manager).createQuery(contains("from Trainee"), eq(String.class));
+        verify(manager).createQuery(contains("from Trainer"), eq(String.class));
+    }
+
+    @Test
+    void requiresExistingHashToReplacePassword() {
+        var query = mock(Query.class, RETURNS_SELF);
+        when(manager.createQuery(contains("u.passwordHash = :currentHash"))).thenReturn(query);
+        when(query.executeUpdate()).thenReturn(1, 0);
+        assertTrue(dao.replacePassword("name", "old", "new"));
+        assertFalse(dao.replacePassword("name", "old", "new"));
+        verify(query, times(2)).setParameter("username", "name");
+        verify(query, times(2)).setParameter("currentHash", "old");
+        verify(query, times(2)).setParameter("newHash", "new");
+    }
+
+    @Test
+    void rejectsActiveStateRequestWhenNothingChanged() {
+        var account = new UserAccount();
+        var query = query(manager, UserAccount.class, List.of(account));
+        dao.changeActiveState("name", true);
+        assertTrue(account.isActive());
+        assertThrows(IllegalStateException.class, () -> dao.changeActiveState("name", true));
+        verify(manager, times(2)).refresh(account, LockModeType.PESSIMISTIC_WRITE);
+        verify(query, times(2)).setParameter("username", "name");
+    }
+}

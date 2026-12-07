@@ -2,7 +2,10 @@
 
 A Java 21 and Spring Core module for managing gym trainees, trainers, and training
 sessions. `GymFacade` is the application entry point. Services handle business
-logic, and Hibernate-backed DAOs persist records in H2.
+logic, and Hibernate-backed repositories persist JPA entities in H2. Trainees
+and trainers share a many-to-many relationship through the assignment table.
+
+Project conventions and the technology stack are documented in [AGENTS.md](AGENTS.md).
 
 ## Run the application
 

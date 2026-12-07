@@ -1,14 +1,18 @@
 package com.epam.gym.dao.impl;
 
-import com.epam.gym.dao.TrainingDao;
-import com.epam.gym.model.Training;
+import com.epam.gym.repository.TrainingRepository;
+import com.epam.gym.entity.Training;
+import com.epam.gym.model.TrainingView;
+import com.epam.gym.repository.Role;
+
+import java.time.LocalDate;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public class InMemoryTrainingDao implements TrainingDao {
+public class InMemoryTrainingDao implements TrainingRepository {
     private final Map<Long, Training> storage;
     private final IdGenerator idGenerator = new IdGenerator();
 
@@ -36,5 +40,11 @@ public class InMemoryTrainingDao implements TrainingDao {
     @Override
     public List<Training> findAll() {
         return List.copyOf(storage.values());
+    }
+
+    @Override
+    public List<TrainingView> trainings(String username, Role role, LocalDate from, LocalDate to,
+                                        String counterpartName, String type) {
+        throw new UnsupportedOperationException("Training history requires the Hibernate repository");
     }
 }
