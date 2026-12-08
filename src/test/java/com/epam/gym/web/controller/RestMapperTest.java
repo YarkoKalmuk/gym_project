@@ -1,4 +1,4 @@
-package com.epam.gym.web;
+package com.epam.gym.web.controller;
 
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;

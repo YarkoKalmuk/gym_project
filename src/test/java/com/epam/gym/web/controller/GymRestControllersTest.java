@@ -1,10 +1,12 @@
-package com.epam.gym.web;
+package com.epam.gym.web.controller;
 
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.Training;
 import com.epam.gym.entity.TrainingType;
 import com.epam.gym.facade.GymFacade;
+import com.epam.gym.web.RequestTransactionFilter;
+import com.epam.gym.web.RestExceptionHandler;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.TrainingView;
@@ -29,7 +31,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-class GymRestControllerTest {
+class GymRestControllersTest {
     private static final Credentials TRAINEE_CREDENTIALS = new Credentials("trainee.user", "secret");
     private static final Credentials TRAINER_CREDENTIALS = new Credentials("trainer.user", "secret");
     private GymFacade gym;
@@ -43,7 +45,8 @@ class GymRestControllerTest {
         var validator = new LocalValidatorFactoryBean();
         validator.setMessageInterpolator(new ParameterMessageInterpolator());
         validator.afterPropertiesSet();
-        mvc = MockMvcBuilders.standaloneSetup(new GymRestController(gym))
+        mvc = MockMvcBuilders.standaloneSetup(new AuthController(gym), new TraineeController(gym),
+                        new TrainerController(gym), new TrainingController(gym))
                 .setControllerAdvice(new RestExceptionHandler())
                 .setValidator(validator)
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
