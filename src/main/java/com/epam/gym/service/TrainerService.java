@@ -5,6 +5,10 @@ import com.epam.gym.entity.Trainer;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.Role;
+import com.epam.gym.model.dto.TrainerRegistrationRequest;
+import com.epam.gym.model.dto.TrainerUpdateRequest;
+import com.epam.gym.model.dto.TrainerProfileResponse;
+import com.epam.gym.entity.TrainingType;
 import com.epam.gym.repository.TrainerRepository;
 
 import org.springframework.stereotype.Service;
@@ -35,6 +39,36 @@ public class TrainerService {
             profile.setPassword(credentials.generatePassword());
             return repository.create(profile);
         });
+    }
+
+    public Credentials register(TrainerRegistrationRequest input) {
+        if (input == null) {
+            throw new IllegalArgumentException("Trainer details are required");
+        }
+        var profile = new Trainer();
+        profile.setFirstName(input.firstName());
+        profile.setLastName(input.lastName());
+        var type = new TrainingType();
+        type.setName(input.specialization());
+        profile.setSpecialization(type);
+        return ProfileMapper.credentials(create(profile));
+    }
+
+    @Transactional(readOnly = true)
+    public TrainerProfileResponse profileView(Credentials credentials) {
+        return ProfileMapper.trainerProfile(trainerProfile(credentials));
+    }
+
+    @Transactional
+    public TrainerProfileResponse updateProfile(Credentials credentials, TrainerUpdateRequest input) {
+        if (input == null || input.active() == null) {
+            throw new IllegalArgumentException("Trainer details are required");
+        }
+        var profile = new Trainer();
+        profile.setFirstName(input.firstName());
+        profile.setLastName(input.lastName());
+        profile.setActive(input.active());
+        return ProfileMapper.trainerProfile(updateTrainer(credentials, profile));
     }
 
     public Trainer update(Trainer profile) {

@@ -11,14 +11,14 @@ The main design is a three-layer application: web/controller code handles HTTP, 
 ```text
 HTTP request
   -> RequestTransactionFilter (request ID and request log)
-  -> Controller (HTTP parsing, validation, DTO mapping)
+  -> Controller (HTTP parsing and validation)
   -> GymFacade (application entry point and successful-write logging)
   -> Service (business rules, authorization checks, transaction boundaries)
   -> Repository (parameterized JPA/Hibernate queries and persistence)
   -> H2 database
 ```
 
-A controller converts the HTTP request into a `Credentials` value and domain arguments. It delegates to `GymFacade`, which delegates to the appropriate service. Services validate rules and call repositories. Results return upward and are mapped into response DTOs. `RestExceptionHandler` turns known exceptions into a consistent JSON error response.
+Spring binds HTTP requests to shared DTOs, which controllers pass through `GymFacade` to services. Services map DTOs to entities, validate rules, call repositories, and return entity-free response DTOs. `RestExceptionHandler` turns known exceptions into a consistent JSON error response.
 
 Spring collaborators use constructor injection. `AppConfig` enables component scanning and transaction management. Read operations are generally marked read-only; mutating service methods use `@Transactional`. The facade logs successful writes after the service call returns, so the transaction has committed before the success log is emitted.
 
@@ -45,7 +45,7 @@ The fixed training-type list allows any authenticated account. Registration is i
 `TrainingController` is rooted at `/api` and provides two operations:
 
 - `POST /api/trainings`: validates a `TrainingCreateRequest`, parses Basic credentials, and delegates to `GymFacade.addTraining`. It passes trainee and trainer usernames, name, date, and duration; the type is `null` because this request model omits a type. `TrainingService` authenticates the caller as one of the named participants, loads both profiles, defaults the training type to the trainer's specialization, and asks the repository to save the training. The successful response has no body.
-- `GET /api/training-types`: parses and validates credentials with `gym.matchesAny`, loads the catalog through the facade, and maps each item to `TrainingTypeResponse`.
+- `GET /api/training-types`: parses and validates credentials with `gym.matchesAny` and returns the `TrainingTypeResponse` catalog supplied by the facade.
 
 The controller is an HTTP adapter; the participant ownership rule and training creation workflow live in `TrainingService`, not in the controller.
 
@@ -90,7 +90,9 @@ Credentials and personal details are not intended for logs. `Credentials.toStrin
 | `src/main/java/com/epam/gym/entity/Training.java` | Training-session entity linking trainee, trainer, type, name, date, and duration. |
 | `src/main/java/com/epam/gym/entity/TrainingType.java` | Immutable catalog entity for session types and trainer specializations. |
 | `src/main/java/com/epam/gym/model/Credentials.java` | Username/password value passed through the application; its string representation masks credentials. |
-| `src/main/java/com/epam/gym/model/ProfileView.java` | Profile plus its related people (assigned trainers or trainees) for facade/controller mapping. |
+| `src/main/java/com/epam/gym/model/ProfileView.java` | Internal service projection containing a profile entity and its assignments. |
+| `src/main/java/com/epam/gym/model/dto/` | Shared request and response DTOs used by controllers and the facade. |
+| `src/main/java/com/epam/gym/model/TrainingInfo.java` | Entity-free result identifying a newly created training. |
 | `src/main/java/com/epam/gym/model/TrainingView.java` | Compact training-history result model used by repository/service queries. |
 
 ### Repository layer
@@ -116,20 +118,20 @@ Credentials and personal details are not intended for logs. `Credentials.toStrin
 | `src/main/java/com/epam/gym/web/RestExceptionHandler.java` | Maps validation, authentication, not-found, conflict, and unexpected errors to REST responses. |
 | `src/main/java/com/epam/gym/web/controller/AuthController.java` | Login check and password-change endpoints. |
 | `src/main/java/com/epam/gym/web/controller/RestCredentials.java` | Parses HTTP Basic credentials and checks URL ownership. |
-| `src/main/java/com/epam/gym/web/controller/RestMapper.java` | Converts between REST DTOs, domain objects, and response representations. |
+| `src/main/java/com/epam/gym/service/ProfileMapper.java` | Converts profile entities and assignments to response DTOs within service transactions. |
 | `src/main/java/com/epam/gym/web/controller/TraineeController.java` | HTTP endpoints for trainee registration, profile, trainers, history, deletion, and active state. |
 | `src/main/java/com/epam/gym/web/controller/TrainerController.java` | HTTP endpoints for trainer registration, profile, history, and active state. |
 | `src/main/java/com/epam/gym/web/controller/TrainingController.java` | HTTP endpoints to add a training and list training types. |
 
 ### REST DTO files
 
-All DTOs live in `src/main/java/com/epam/gym/web/dto/` and define the JSON boundary. They keep HTTP payloads separate from JPA entities.
+Shared DTOs live in `src/main/java/com/epam/gym/model/dto/`. HTTP-only request and error DTOs remain in `src/main/java/com/epam/gym/web/dto/`. All keep HTTP payloads separate from JPA entities.
 
 | File | Purpose |
 |---|---|
 | `ActiveStateRequest.java` | Request body for setting an account's active flag. |
 | `ChangePasswordRequest.java` | Validated new-password payload. |
-| `CredentialsResponse.java` | Registration response carrying the generated username and one-time plaintext password. |
+| `model/Credentials.java` | Registration response and authenticated-call input; redacts its string representation. |
 | `ErrorResponse.java` | Standard error payload including request transaction ID. |
 | `TraineeProfileResponse.java` | Trainee profile and assigned-trainer response shape. |
 | `TraineeRegistrationRequest.java` | Validated input fields for trainee registration. |
@@ -186,7 +188,7 @@ Tests live under `src/test/java/com/epam/gym/`. Unit tests generally isolate ser
 | `web/RequestTransactionFilterTest.java` | Tests transaction ID setup, response header, and request logging behavior. |
 | `web/RestExceptionHandlerTest.java` | Tests exception-to-HTTP error mapping. |
 | `web/controller/GymRestControllersTest.java` | Tests REST controller request handling. |
-| `web/controller/RestMapperTest.java` | Tests DTO and domain mapping. |
+| `service/ApplicationModelsTest.java` | Tests service mapping between shared DTOs and entities. |
 | `src/test/resources/data/gym.csv` | Sample legacy gym records for tests. |
 | `src/test/resources/empty.csv` | Empty fixture used by tests. |
 | `src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker` | Configures Mockito's mock maker for the test environment. |

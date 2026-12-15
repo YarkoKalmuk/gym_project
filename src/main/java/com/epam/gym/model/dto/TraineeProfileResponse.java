@@ -1,4 +1,4 @@
-package com.epam.gym.web.dto;
+package com.epam.gym.model.dto;
 
 import java.time.LocalDate;
 import java.util.List;

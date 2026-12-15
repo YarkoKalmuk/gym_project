@@ -3,13 +3,12 @@ package com.epam.gym.web.controller;
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.web.dto.ActiveStateRequest;
-import com.epam.gym.web.dto.CredentialsResponse;
-import com.epam.gym.web.dto.TraineeProfileResponse;
-import com.epam.gym.web.dto.TraineeRegistrationRequest;
-import com.epam.gym.web.dto.TraineeUpdateRequest;
+import com.epam.gym.model.dto.TraineeProfileResponse;
+import com.epam.gym.model.dto.TraineeRegistrationRequest;
+import com.epam.gym.model.dto.TraineeUpdateRequest;
 import com.epam.gym.web.dto.TrainerListUpdateRequest;
-import com.epam.gym.web.dto.TrainerSummaryResponse;
-import com.epam.gym.web.dto.TrainingResponse;
+import com.epam.gym.model.dto.TrainerSummaryResponse;
+import com.epam.gym.model.dto.TrainingResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -55,10 +54,10 @@ public class TraineeController {
 
     @PostMapping
     @Operation(summary = "Register a trainee", description = "Creates a trainee account and returns its generated credentials.")
-    public ResponseEntity<CredentialsResponse> register(
+    public ResponseEntity<Credentials> register(
             @Valid @RequestBody TraineeRegistrationRequest request) {
-        var created = gym.createTrainee(RestMapper.toTrainee(request));
-        return ResponseEntity.status(HttpStatus.CREATED).body(RestMapper.credentials(created));
+        var created = gym.createTrainee(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @GetMapping("/{username}")
@@ -68,7 +67,7 @@ public class TraineeController {
             @PathVariable("username") String username) {
         Credentials credentials = RestCredentials.fromAuthorization(authorization);
         RestCredentials.requirePathOwner(username, credentials);
-        return RestMapper.traineeProfile(gym.findTraineeByUsername(credentials));
+        return gym.findTraineeByUsername(credentials);
     }
 
     @PutMapping("/{username}")
@@ -79,7 +78,7 @@ public class TraineeController {
             @Valid @RequestBody TraineeUpdateRequest request) {
         Credentials credentials = RestCredentials.fromAuthorization(authorization);
         RestCredentials.requirePathOwner(username, credentials);
-        return RestMapper.traineeProfile(gym.updateTrainee(credentials, RestMapper.toTrainee(request)));
+        return gym.updateTrainee(credentials, request);
     }
 
     @DeleteMapping("/{username}")
@@ -100,7 +99,7 @@ public class TraineeController {
             @PathVariable("username") String username) {
         Credentials credentials = RestCredentials.fromAuthorization(authorization);
         RestCredentials.requirePathOwner(username, credentials);
-        return RestMapper.trainers(gym.findUnassignedTrainers(credentials));
+        return gym.findUnassignedTrainers(credentials);
     }
 
     @PutMapping("/{username}/trainers")
@@ -111,7 +110,7 @@ public class TraineeController {
             @Valid @RequestBody TrainerListUpdateRequest request) {
         Credentials credentials = RestCredentials.fromAuthorization(authorization);
         RestCredentials.requirePathOwner(username, credentials);
-        return RestMapper.trainers(gym.replaceTraineeTrainers(credentials, request.trainers()));
+        return gym.replaceTraineeTrainers(credentials, request.trainers());
     }
 
     @GetMapping("/{username}/trainings")
@@ -125,8 +124,7 @@ public class TraineeController {
             @RequestParam(name = "trainingType", required = false) String trainingType) {
         Credentials credentials = RestCredentials.fromAuthorization(authorization);
         RestCredentials.requirePathOwner(username, credentials);
-        return gym.findTraineeTrainings(credentials, periodFrom, periodTo, trainerName, trainingType)
-                .stream().map(RestMapper::traineeTraining).toList();
+        return gym.findTraineeTrainings(credentials, periodFrom, periodTo, trainerName, trainingType);
     }
 
     @PatchMapping("/{username}/active")

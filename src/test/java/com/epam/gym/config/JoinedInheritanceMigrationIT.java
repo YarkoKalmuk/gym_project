@@ -1,8 +1,8 @@
 package com.epam.gym.config;
 
-import com.epam.gym.entity.Trainee;
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
+import com.epam.gym.model.dto.TraineeRegistrationRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
@@ -45,33 +45,28 @@ class JoinedInheritanceMigrationIT {
             var gym = context.getBean(GymFacade.class);
             var credentials = new Credentials("Jane.Smith", "secret");
             assertTrue(gym.matchesTrainee(credentials));
-            assertEquals(10L, gym.findTraineeByUsername(credentials).profile().getUserId());
-            assertEquals(20L, gym.findTraineeByUsername(credentials).assignments().getFirst().getUserId());
+            assertEquals("Jane.Smith", gym.findTraineeByUsername(credentials).username());
+            assertEquals("John.Jones", gym.findTraineeByUsername(credentials).trainers().getFirst().username());
             assertEquals(1, gym.findTraineeTrainings(credentials, null, null, null, null).size());
-            var newTrainee = new Trainee();
-            newTrainee.setFirstName("New");
-            newTrainee.setLastName("Person");
-            var created = gym.createTrainee(newTrainee);
-            assertTrue(created.getUserId() > 20);
+            var created = gym.createTrainee(new TraineeRegistrationRequest("New", "Person", null, null));
+            long createdId = jdbc.queryForObject("select id from users where username = ?", Long.class, created.username());
+            assertTrue(createdId > 20);
             assertEquals(10L, jdbc.queryForObject("select trainee_id from training where id = 4", Long.class));
             assertEquals(20L, jdbc.queryForObject("select trainer_id from training where id = 4", Long.class));
             assertEquals(1, jdbc.update("insert into trainee_trainer(trainee_id, trainer_id) "
-                    + "values (?, ?)", created.getUserId(), 20));
+                    + "values (?, ?)", createdId, 20));
             assertTrue(jdbc.queryForObject("select max(id) from trainee_trainer", Long.class) > 3);
             assertTrue(gym.addTraining(credentials, "Jane.Smith", "John.Jones", "New training",
-                    LocalDate.of(2026, 2, 1), "yoga", 30).getId() > 4);
+                    LocalDate.of(2026, 2, 1), "yoga", 30).id() > 4);
             for (int i = 0; i < 26; i++) {
-                var extra = new Trainee();
-                extra.setFirstName("Extra" + i);
-                extra.setLastName("Person");
-                assertTrue(gym.createTrainee(extra).getUserId() > 20);
+                var extra = gym.createTrainee(new TraineeRegistrationRequest("Extra" + i, "Person", null, null));
+                assertTrue(jdbc.queryForObject("select id from users where username = ?", Long.class, extra.username()) > 20);
             }
         }
         try (var context = openContext(url)) {
-            var extra = new Trainee();
-            extra.setFirstName("After");
-            extra.setLastName("Restart");
-            assertTrue(context.getBean(GymFacade.class).createTrainee(extra).getUserId() > 20);
+            var gym = context.getBean(GymFacade.class);
+            var extra = gym.createTrainee(new TraineeRegistrationRequest("After", "Restart", null, null));
+            assertTrue(jdbc.queryForObject("select id from users where username = ?", Long.class, extra.username()) > 20);
         }
     }
 

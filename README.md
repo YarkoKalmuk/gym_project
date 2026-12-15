@@ -119,8 +119,10 @@ fresh database, no migration is needed.
 ## Facade operations
 
 Register with `createTrainee` or `createTrainer`. Registration returns the
-generated username and password. H2 stores a password hash and profile
-responses omit passwords.
+generated username and password as `Credentials`. Controllers and the facade
+share request and response DTOs in `com.epam.gym.model.dto` rather than JPA
+entities. Services map DTOs to and from persistence entities. H2 stores a
+password hash and profile responses omit passwords.
 
 Pass `new Credentials(username, password)` to protected operations.
 `matchesTrainee` and `matchesTrainer` verify credentials for the requested role.

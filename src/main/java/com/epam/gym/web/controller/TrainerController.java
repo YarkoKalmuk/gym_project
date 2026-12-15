@@ -3,12 +3,11 @@ package com.epam.gym.web.controller;
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.web.dto.ActiveStateRequest;
-import com.epam.gym.web.dto.CredentialsResponse;
-import com.epam.gym.web.dto.TraineeSummaryResponse;
-import com.epam.gym.web.dto.TrainerProfileResponse;
-import com.epam.gym.web.dto.TrainerRegistrationRequest;
-import com.epam.gym.web.dto.TrainerUpdateRequest;
-import com.epam.gym.web.dto.TrainingResponse;
+import com.epam.gym.model.dto.TraineeSummaryResponse;
+import com.epam.gym.model.dto.TrainerProfileResponse;
+import com.epam.gym.model.dto.TrainerRegistrationRequest;
+import com.epam.gym.model.dto.TrainerUpdateRequest;
+import com.epam.gym.model.dto.TrainingResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -53,10 +52,10 @@ public class TrainerController {
 
     @PostMapping
     @Operation(summary = "Register a trainer", description = "Creates a trainer account and returns its generated credentials.")
-    public ResponseEntity<CredentialsResponse> register(
+    public ResponseEntity<Credentials> register(
             @Valid @RequestBody TrainerRegistrationRequest request) {
-        var created = gym.createTrainer(RestMapper.toTrainer(request));
-        return ResponseEntity.status(HttpStatus.CREATED).body(RestMapper.credentials(created));
+        var created = gym.createTrainer(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @GetMapping("/{username}")
@@ -66,7 +65,7 @@ public class TrainerController {
             @PathVariable("username") String username) {
         Credentials credentials = RestCredentials.fromAuthorization(authorization);
         RestCredentials.requirePathOwner(username, credentials);
-        return RestMapper.trainerProfile(gym.findTrainerByUsername(credentials));
+        return gym.findTrainerByUsername(credentials);
     }
 
     @PutMapping("/{username}")
@@ -77,7 +76,7 @@ public class TrainerController {
             @Valid @RequestBody TrainerUpdateRequest request) {
         Credentials credentials = RestCredentials.fromAuthorization(authorization);
         RestCredentials.requirePathOwner(username, credentials);
-        return RestMapper.trainerProfile(gym.updateTrainer(credentials, RestMapper.toTrainer(request)));
+        return gym.updateTrainer(credentials, request);
     }
 
     @GetMapping("/{username}/trainings")
@@ -90,8 +89,7 @@ public class TrainerController {
             @RequestParam(name = "traineeName", required = false) String traineeName) {
         Credentials credentials = RestCredentials.fromAuthorization(authorization);
         RestCredentials.requirePathOwner(username, credentials);
-        return gym.findTrainerTrainings(credentials, periodFrom, periodTo, traineeName)
-                .stream().map(RestMapper::trainerTraining).toList();
+        return gym.findTrainerTrainings(credentials, periodFrom, periodTo, traineeName);
     }
 
     @PatchMapping("/{username}/active")

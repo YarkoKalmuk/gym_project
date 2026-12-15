@@ -6,10 +6,12 @@ import com.epam.gym.repository.TrainerRepository;
 import com.epam.gym.repository.TrainingRepository;
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
+import com.epam.gym.model.dto.TraineeRegistrationRequest;
+import com.epam.gym.model.dto.TrainerRegistrationRequest;
+import com.epam.gym.model.dto.TrainerSummaryResponse;
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.Training;
-import com.epam.gym.entity.TrainingType;
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -37,9 +39,9 @@ class DaoContextIT {
         try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
             var gym = context.getBean(GymFacade.class);
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
-            var trainee = register(gym, "Trainee");
-            var otherTrainee = register(gym, "Other");
-            var trainer = registerTrainer(gym, "Trainer");
+            var trainee = register(context, gym, "Trainee");
+            var otherTrainee = register(context, gym, "Other");
+            var trainer = registerTrainer(context, gym, "Trainer");
 
             var deletedTraining = addTraining(gym, trainee, trainer);
             var retainedTraining = addTraining(gym, otherTrainee, trainer);
@@ -77,7 +79,7 @@ class DaoContextIT {
             var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
 
             transactions.executeWithoutResult(status -> {
-                register(gym, "RolledBack");
+                register(context, gym, "RolledBack");
                 flushAndClear(context);
                 status.setRollbackOnly();
             });
@@ -94,8 +96,8 @@ class DaoContextIT {
             var gym = context.getBean(GymFacade.class);
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
             var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-            var trainee = register(gym, "Trainee");
-            var trainer = registerTrainer(gym, "Trainer");
+            var trainee = register(context, gym, "Trainee");
+            var trainer = registerTrainer(context, gym, "Trainer");
             var credentials = credentials(trainee);
             gym.replaceTraineeTrainers(credentials, List.of(trainer.getUsername()));
             var training = addTraining(gym, trainee, trainer);
@@ -111,7 +113,8 @@ class DaoContextIT {
             }));
 
             assertTrue(gym.matchesTrainee(credentials));
-            assertEquals(List.of(trainer), gym.findTraineeByUsername(credentials).assignments());
+            assertEquals(List.of(trainer.getUsername()), gym.findTraineeByUsername(credentials).trainers()
+                    .stream().map(TrainerSummaryResponse::username).toList());
             assertEquals(List.of(training), context.getBean(TrainingRepository.class).findAll());
         }
     }
@@ -122,9 +125,9 @@ class DaoContextIT {
             var gym = context.getBean(GymFacade.class);
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
             var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-            var trainee = register(gym, "Trainee");
-            var original = registerTrainer(gym, "Original");
-            var replacement = registerTrainer(gym, "Replacement");
+            var trainee = register(context, gym, "Trainee");
+            var original = registerTrainer(context, gym, "Original");
+            var replacement = registerTrainer(context, gym, "Replacement");
             var credentials = credentials(trainee);
             gym.replaceTraineeTrainers(credentials, List.of(original.getUsername()));
 
@@ -136,7 +139,8 @@ class DaoContextIT {
                 throw new AbortTransaction();
             }));
 
-            assertEquals(List.of(original), gym.findTraineeByUsername(credentials).assignments());
+            assertEquals(List.of(original.getUsername()), gym.findTraineeByUsername(credentials).trainers()
+                    .stream().map(TrainerSummaryResponse::username).toList());
         }
     }
 
@@ -145,8 +149,8 @@ class DaoContextIT {
         try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
             var gym = context.getBean(GymFacade.class);
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
-            var trainee = register(gym, "Trainee");
-            var trainer = registerTrainer(gym, "Trainer");
+            var trainee = register(context, gym, "Trainee");
+            var trainer = registerTrainer(context, gym, "Trainer");
             gym.replaceTraineeTrainers(credentials(trainee), List.of(trainer.getUsername()));
 
             String insert = "insert into trainee_trainer(trainee_id, trainer_id) values (?, ?)";
@@ -157,7 +161,8 @@ class DaoContextIT {
             assertThrows(DataIntegrityViolationException.class,
                     () -> jdbc.update(insert, Long.MAX_VALUE, trainer.getUserId()));
 
-            assertEquals(List.of(trainer), gym.findTraineeByUsername(credentials(trainee)).assignments());
+            assertEquals(List.of(trainer.getUsername()), gym.findTraineeByUsername(credentials(trainee)).trainers()
+                    .stream().map(TrainerSummaryResponse::username).toList());
         }
     }
 
@@ -165,7 +170,7 @@ class DaoContextIT {
     void profileUpdatePreservesPasswordChangedAfterProfileWasLoaded() {
         try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
             var gym = context.getBean(GymFacade.class);
-            var trainee = register(gym, "Trainee");
+            var trainee = register(context, gym, "Trainee");
             var credentials = credentials(trainee);
             var manager = context.getBean(PlatformTransactionManager.class);
             var transactions = new TransactionTemplate(manager);
@@ -183,7 +188,7 @@ class DaoContextIT {
 
             var updatedCredentials = new Credentials(credentials.username(), "new password");
             assertFalse(gym.matchesTrainee(credentials));
-            assertEquals("Updated", gym.findTraineeByUsername(updatedCredentials).profile().getFirstName());
+            assertEquals("Updated", gym.findTraineeByUsername(updatedCredentials).firstName());
         }
     }
 
@@ -191,16 +196,16 @@ class DaoContextIT {
     void readsUpdatedActiveStateAfterLoadingProfileInSameTransaction() {
         try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
             var gym = context.getBean(GymFacade.class);
-            var credentials = credentials(register(gym, "Trainee"));
+            var credentials = credentials(register(context, gym, "Trainee"));
             var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
 
             transactions.executeWithoutResult(status -> {
-                assertFalse(gym.findTraineeByUsername(credentials).profile().isActive());
+                assertFalse(gym.findTraineeByUsername(credentials).active());
                 gym.setTraineeActive(credentials, true);
-                assertTrue(gym.findTraineeByUsername(credentials).profile().isActive());
+                assertTrue(gym.findTraineeByUsername(credentials).active());
             });
 
-            assertTrue(gym.findTraineeByUsername(credentials).profile().isActive());
+            assertTrue(gym.findTraineeByUsername(credentials).active());
         }
     }
 
@@ -208,7 +213,7 @@ class DaoContextIT {
     void duplicateUsernameLogsOnlySqlStatus() {
         try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
             var gym = context.getBean(GymFacade.class);
-            var existing = register(gym, "Private");
+            var existing = register(context, gym, "Private");
             var duplicate = new Trainee();
             duplicate.setFirstName("Other");
             duplicate.setLastName("Example");
@@ -256,21 +261,22 @@ class DaoContextIT {
     private static final class AbortTransaction extends RuntimeException {
     }
 
-    private static Trainer registerTrainer(GymFacade gym, String firstName) {
+    private static Trainer registerTrainer(AnnotationConfigApplicationContext context, GymFacade gym, String firstName) {
+        var credentials = gym.createTrainer(new TrainerRegistrationRequest(firstName, "Example", "yoga"));
         var trainer = new Trainer();
-        trainer.setFirstName(firstName);
-        trainer.setLastName("Example");
-        var type = new TrainingType();
-        type.setName("yoga");
-        trainer.setSpecialization(type);
-        return gym.createTrainer(trainer);
+        trainer.setUserId(context.getBean(TrainerRepository.class).requireByUsername(credentials.username()).getUserId());
+        trainer.setUsername(credentials.username());
+        trainer.setPassword(credentials.password());
+        return trainer;
     }
 
-    private static Trainee register(GymFacade gym, String firstName) {
+    private static Trainee register(AnnotationConfigApplicationContext context, GymFacade gym, String firstName) {
+        var credentials = gym.createTrainee(new TraineeRegistrationRequest(firstName, "Example", null, null));
         var trainee = new Trainee();
-        trainee.setFirstName(firstName);
-        trainee.setLastName("Example");
-        return gym.createTrainee(trainee);
+        trainee.setUserId(context.getBean(TraineeRepository.class).requireByUsername(credentials.username()).getUserId());
+        trainee.setUsername(credentials.username());
+        trainee.setPassword(credentials.password());
+        return trainee;
     }
 
     private static Credentials credentials(Trainee trainee) {
@@ -278,7 +284,10 @@ class DaoContextIT {
     }
 
     private static Training addTraining(GymFacade gym, Trainee trainee, Trainer trainer) {
-        return gym.addTraining(credentials(trainee), trainee.getUsername(), trainer.getUsername(),
+        var result = gym.addTraining(credentials(trainee), trainee.getUsername(), trainer.getUsername(),
                 "Yoga session", LocalDate.of(2026, 1, 15), "yoga", 30);
+        var training = new Training();
+        training.setId(result.id());
+        return training;
     }
 }

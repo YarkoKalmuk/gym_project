@@ -4,6 +4,8 @@ import com.epam.gym.entity.Training;
 import com.epam.gym.entity.TrainingType;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.TrainingView;
+import com.epam.gym.model.TrainingInfo;
+import com.epam.gym.model.dto.TrainingResponse;
 import com.epam.gym.model.Role;
 import com.epam.gym.repository.TraineeRepository;
 import com.epam.gym.repository.TrainerRepository;
@@ -54,9 +56,18 @@ public class TrainingService {
         if (from != null && to != null && from.isAfter(to)) {
             throw new IllegalArgumentException("Start date must be on or before end date");
         }
+
         LOG.fine("Querying training history");
         return repository.trainings(credentials.username(), role, from, to,
                 normalizeFilter(counterpartName), normalizeFilter(type));
+    }
+
+    public List<TrainingResponse> trainingViews(Credentials credentials, Role role, LocalDate from, LocalDate to,
+                                                String counterpartName, String type) {
+        return trainings(credentials, role, from, to, counterpartName, type).stream()
+                .map(view -> new TrainingResponse(view.name(), view.date(), view.type(), view.durationMinutes(),
+                        role == Role.TRAINEE ? view.trainerName() : view.traineeName()))
+                .toList();
     }
 
     @Transactional
@@ -87,6 +98,13 @@ public class TrainingService {
         trainingType.setName(trainingTypeName);
         training.setType(trainingType);
         return repository.create(training);
+    }
+
+    @Transactional
+    public TrainingInfo addTrainingView(Credentials credentials, String traineeUsername, String trainerUsername,
+                                        String name, LocalDate date, String type, int durationMinutes) {
+        return new TrainingInfo(addTraining(credentials, traineeUsername, trainerUsername, name, date, type,
+                durationMinutes).getId());
     }
 
     private static String normalizeFilter(String value) {

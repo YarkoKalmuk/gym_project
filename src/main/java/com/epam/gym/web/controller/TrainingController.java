@@ -2,7 +2,7 @@ package com.epam.gym.web.controller;
 
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.web.dto.TrainingCreateRequest;
-import com.epam.gym.web.dto.TrainingTypeResponse;
+import com.epam.gym.model.dto.TrainingTypeResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -56,6 +56,6 @@ public class TrainingController {
         if (!gym.matchesAny(RestCredentials.fromAuthorization(authorization))) {
             throw new SecurityException("Invalid credentials or access denied");
         }
-        return gym.trainingTypes().stream().map(RestMapper::trainingType).toList();
+        return gym.trainingTypes();
     }
 }

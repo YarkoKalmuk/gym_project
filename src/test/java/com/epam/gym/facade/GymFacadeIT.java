@@ -2,11 +2,13 @@ package com.epam.gym.facade;
 
 import com.epam.gym.config.AppConfig;
 import com.epam.gym.model.Credentials;
-import com.epam.gym.entity.Trainee;
-import com.epam.gym.entity.Trainer;
-import com.epam.gym.entity.TrainingType;
-import com.epam.gym.model.TrainingView;
-import com.epam.gym.entity.User;
+import com.epam.gym.model.dto.TraineeRegistrationRequest;
+import com.epam.gym.model.dto.TrainerRegistrationRequest;
+import com.epam.gym.model.dto.TraineeUpdateRequest;
+import com.epam.gym.model.dto.TrainerUpdateRequest;
+import com.epam.gym.model.dto.TraineeSummaryResponse;
+import com.epam.gym.model.dto.TrainerSummaryResponse;
+import com.epam.gym.model.dto.TrainingResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,8 +60,8 @@ class GymFacadeIT {
         assertEquals(10, trainer.password().length());
         assertTrue(gym.matchesTrainee(trainee));
         assertTrue(gym.matchesTrainer(trainer));
-        assertNull(gym.findTraineeByUsername(trainee).profile().getPassword());
-        assertNull(gym.findTrainerByUsername(trainer).profile().getPassword());
+        assertEquals(trainee.username(), gym.findTraineeByUsername(trainee).username());
+        assertEquals(trainer.username(), gym.findTrainerByUsername(trainer).username());
     }
 
     @Test
@@ -86,11 +88,9 @@ class GymFacadeIT {
 
     @Test
     void rejectsInvalidRegistration() {
-        assertThrows(IllegalArgumentException.class, () -> gym.createTrainee(new Trainee()));
-        var invalidTrainer = new Trainer();
-        invalidTrainer.setFirstName("John");
-        invalidTrainer.setLastName("Smith");
-        invalidTrainer.setSpecialization(type("unknown"));
+        assertThrows(IllegalArgumentException.class,
+                () -> gym.createTrainee(new TraineeRegistrationRequest(null, null, null, null)));
+        var invalidTrainer = new TrainerRegistrationRequest("John", "Smith", "unknown");
         assertThrows(IllegalArgumentException.class, () -> gym.createTrainer(invalidTrainer));
     }
 
@@ -146,35 +146,28 @@ class GymFacadeIT {
     void updatesTraineeDetailsAndPreservesIdentity() {
         var trainee = registerTrainee("John");
 
-        var traineeUpdate = new Trainee();
-        traineeUpdate.setFirstName("Updated");
-        traineeUpdate.setLastName("Smith");
-        traineeUpdate.setDateOfBirth(DATE.minusYears(25));
+        var traineeUpdate = new TraineeUpdateRequest("Updated", "Smith", DATE.minusYears(25), null, false);
         gym.updateTrainee(trainee, traineeUpdate);
-        assertEquals("Updated", gym.findTraineeByUsername(trainee).profile().getFirstName());
-        traineeUpdate.setAddress("Updated address");
-        gym.updateTrainee(trainee, traineeUpdate);
+        assertEquals("Updated", gym.findTraineeByUsername(trainee).firstName());
+        gym.updateTrainee(trainee, new TraineeUpdateRequest("Updated", "Smith", DATE.minusYears(25), "Updated address", false));
 
-        var savedTrainee = gym.findTraineeByUsername(trainee).profile();
-        assertEquals("Updated", savedTrainee.getFirstName());
-        assertEquals("Updated address", savedTrainee.getAddress());
-        assertEquals(DATE.minusYears(25), savedTrainee.getDateOfBirth());
-        assertEquals(trainee.username(), savedTrainee.getUsername());
+        var savedTrainee = gym.findTraineeByUsername(trainee);
+        assertEquals("Updated", savedTrainee.firstName());
+        assertEquals("Updated address", savedTrainee.address());
+        assertEquals(DATE.minusYears(25), savedTrainee.dateOfBirth());
+        assertEquals(trainee.username(), savedTrainee.username());
     }
 
     @Test
     void updatesTrainerNameAndPreservesSpecializationAndIdentity() {
         var trainer = registerTrainer("Jane", true);
-        var trainerUpdate = new Trainer();
-        trainerUpdate.setFirstName("Updated");
-        trainerUpdate.setLastName("Smith");
-        trainerUpdate.setSpecialization(type("fitness"));
+        var trainerUpdate = new TrainerUpdateRequest("Updated", "Smith", false);
         gym.updateTrainer(trainer, trainerUpdate);
 
-        var savedTrainer = gym.findTrainerByUsername(trainer).profile();
-        assertEquals("Updated", savedTrainer.getFirstName());
-        assertEquals("yoga", savedTrainer.getSpecialization().getName());
-        assertEquals(trainer.username(), savedTrainer.getUsername());
+        var savedTrainer = gym.findTrainerByUsername(trainer);
+        assertEquals("Updated", savedTrainer.firstName());
+        assertEquals("yoga", savedTrainer.specialization());
+        assertEquals(trainer.username(), savedTrainer.username());
     }
 
     @Test
@@ -184,15 +177,15 @@ class GymFacadeIT {
 
         gym.setTraineeActive(trainee, false);
         gym.setTrainerActive(trainer, false);
-        assertFalse(gym.findTraineeByUsername(trainee).profile().isActive());
-        assertFalse(gym.findTrainerByUsername(trainer).profile().isActive());
+        assertFalse(gym.findTraineeByUsername(trainee).active());
+        assertFalse(gym.findTrainerByUsername(trainer).active());
         assertThrows(IllegalStateException.class, () -> gym.setTraineeActive(trainee, false));
         assertThrows(IllegalStateException.class, () -> gym.setTrainerActive(trainer, false));
 
         gym.setTraineeActive(trainee, true);
         gym.setTrainerActive(trainer, true);
-        assertTrue(gym.findTraineeByUsername(trainee).profile().isActive());
-        assertTrue(gym.findTrainerByUsername(trainer).profile().isActive());
+        assertTrue(gym.findTraineeByUsername(trainee).active());
+        assertTrue(gym.findTrainerByUsername(trainer).active());
     }
 
     @Test
@@ -209,11 +202,11 @@ class GymFacadeIT {
         gym.addTraining(other, other.username(), trainer.username(), "Other trainee", DATE, "yoga", 30);
 
         var traineeResults = gym.findTraineeTrainings(trainee, DATE, DATE.plusDays(1), "JANE", " YOGA ");
-        assertEquals(List.of("Start", "End"), traineeResults.stream().map(TrainingView::name).toList());
-        assertEquals("Jane Smith", traineeResults.getFirst().trainerName());
-        assertEquals(30, traineeResults.getFirst().durationMinutes());
+        assertEquals(List.of("Start", "End"), traineeResults.stream().map(TrainingResponse::trainingName).toList());
+        assertEquals("Jane Smith", traineeResults.getFirst().counterpartName());
+        assertEquals(30, traineeResults.getFirst().trainingDuration());
         var trainerResults = gym.findTrainerTrainings(trainer, DATE, DATE, "John Smith");
-        assertEquals(List.of("Start", "Fitness"), trainerResults.stream().map(TrainingView::name).toList());
+        assertEquals(List.of("Start", "Fitness"), trainerResults.stream().map(TrainingResponse::trainingName).toList());
         assertEquals(5, gym.findTraineeTrainings(trainee, null, null, null, null).size());
         assertEquals(5, gym.findTrainerTrainings(trainer, null, null, "  ").size());
         assertTrue(gym.findTraineeTrainings(other, DATE.plusDays(1), null, null, null).isEmpty());
@@ -248,8 +241,8 @@ class GymFacadeIT {
                 trainee, List.of(trainer.username(), trainer.username()))));
         assertTrue(gym.findUnassignedTrainers(trainee).isEmpty());
         assertEquals(List.of(trainee.username(), other.username()),
-                usernames(gym.findTrainerByUsername(trainer).assignments()));
-        assertEquals(List.of(trainer.username()), usernames(gym.findTraineeByUsername(trainee).assignments()));
+                usernames(gym.findTrainerByUsername(trainer).trainees()));
+        assertEquals(List.of(trainer.username()), usernames(gym.findTraineeByUsername(trainee).trainers()));
     }
 
     @Test
@@ -261,7 +254,7 @@ class GymFacadeIT {
 
         assertThrows(NoSuchElementException.class,
                 () -> gym.replaceTraineeTrainers(trainee, List.of(replacement.username(), "missing")));
-        assertEquals(List.of(trainer.username()), usernames(gym.findTraineeByUsername(trainee).assignments()));
+        assertEquals(List.of(trainer.username()), usernames(gym.findTraineeByUsername(trainee).trainers()));
     }
 
     @Test
@@ -275,37 +268,28 @@ class GymFacadeIT {
         assertTrue(gym.replaceTraineeTrainers(trainee, List.of()).isEmpty());
         assertEquals(List.of(trainer.username()), usernames(gym.findUnassignedTrainers(trainee)));
         assertEquals(1, gym.findTraineeTrainings(trainee, null, null, null, null).size());
-        assertEquals(List.of(other.username()), usernames(gym.findTrainerByUsername(trainer).assignments()));
+        assertEquals(List.of(other.username()), usernames(gym.findTrainerByUsername(trainer).trainees()));
     }
 
     private Credentials registerTrainee(String firstName) {
-        var trainee = new Trainee();
-        trainee.setFirstName(firstName);
-        trainee.setLastName("Smith");
-        trainee.setActive(true);
-        return credentials(gym.createTrainee(trainee));
+        var credentials = gym.createTrainee(new TraineeRegistrationRequest(firstName, "Smith", null, null));
+        gym.setTraineeActive(credentials, true);
+        return credentials;
     }
 
     private Credentials registerTrainer(String firstName, boolean active) {
-        var trainer = new Trainer();
-        trainer.setFirstName(firstName);
-        trainer.setLastName("Smith");
-        trainer.setSpecialization(type("yoga"));
-        trainer.setActive(active);
-        return credentials(gym.createTrainer(trainer));
+        var credentials = gym.createTrainer(new TrainerRegistrationRequest(firstName, "Smith", "yoga"));
+        if (active) {
+            gym.setTrainerActive(credentials, true);
+        }
+        return credentials;
     }
 
-    private static TrainingType type(String name) {
-        var type = new TrainingType();
-        type.setName(name);
-        return type;
-    }
-
-    private static Credentials credentials(User user) {
-        return new Credentials(user.getUsername(), user.getPassword());
-    }
-
-    private static List<String> usernames(List<? extends User> profiles) {
-        return profiles.stream().map(User::getUsername).toList();
+    private static List<String> usernames(List<?> profiles) {
+        return profiles.stream().map(profile -> switch (profile) {
+            case TraineeSummaryResponse trainee -> trainee.username();
+            case TrainerSummaryResponse trainer -> trainer.username();
+            default -> throw new IllegalArgumentException("Unexpected profile");
+        }).toList();
     }
 }

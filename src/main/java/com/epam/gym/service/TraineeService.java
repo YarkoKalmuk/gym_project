@@ -5,6 +5,10 @@ import com.epam.gym.entity.Trainer;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.Role;
+import com.epam.gym.model.dto.TraineeRegistrationRequest;
+import com.epam.gym.model.dto.TraineeUpdateRequest;
+import com.epam.gym.model.dto.TraineeProfileResponse;
+import com.epam.gym.model.dto.TrainerSummaryResponse;
 import com.epam.gym.repository.TraineeRepository;
 import com.epam.gym.repository.TrainerRepository;
 
@@ -40,6 +44,47 @@ public class TraineeService {
             profile.setPassword(credentials.generatePassword());
             return repository.create(profile);
         });
+    }
+
+    public Credentials register(TraineeRegistrationRequest input) {
+        if (input == null) {
+            throw new IllegalArgumentException("Trainee details are required");
+        }
+        var profile = new Trainee();
+        profile.setFirstName(input.firstName());
+        profile.setLastName(input.lastName());
+        profile.setDateOfBirth(input.dateOfBirth());
+        profile.setAddress(input.address());
+        return ProfileMapper.credentials(create(profile));
+    }
+
+    @Transactional(readOnly = true)
+    public TraineeProfileResponse profileView(Credentials credentials) {
+        return ProfileMapper.traineeProfile(traineeProfile(credentials));
+    }
+
+    @Transactional
+    public TraineeProfileResponse updateProfile(Credentials credentials, TraineeUpdateRequest input) {
+        if (input == null || input.active() == null) {
+            throw new IllegalArgumentException("Trainee details are required");
+        }
+        var profile = new Trainee();
+        profile.setFirstName(input.firstName());
+        profile.setLastName(input.lastName());
+        profile.setDateOfBirth(input.dateOfBirth());
+        profile.setAddress(input.address());
+        profile.setActive(input.active());
+        return ProfileMapper.traineeProfile(updateTrainee(credentials, profile));
+    }
+
+    @Transactional(readOnly = true)
+    public List<TrainerSummaryResponse> unassignedTrainerViews(Credentials credentials) {
+        return unassignedTrainers(credentials).stream().map(ProfileMapper::trainer).toList();
+    }
+
+    @Transactional
+    public List<TrainerSummaryResponse> replaceTrainerViews(Credentials credentials, List<String> usernames) {
+        return replaceTrainers(credentials, usernames).stream().map(ProfileMapper::trainer).toList();
     }
 
     public Trainee update(Trainee profile) {

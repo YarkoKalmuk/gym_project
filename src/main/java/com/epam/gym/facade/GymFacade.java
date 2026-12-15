@@ -1,13 +1,17 @@
 package com.epam.gym.facade;
 
-import com.epam.gym.entity.Trainee;
-import com.epam.gym.entity.Trainer;
-import com.epam.gym.entity.Training;
-import com.epam.gym.entity.TrainingType;
 import com.epam.gym.context.RequestTransactionContext;
 import com.epam.gym.model.Credentials;
-import com.epam.gym.model.ProfileView;
-import com.epam.gym.model.TrainingView;
+import com.epam.gym.model.dto.TraineeRegistrationRequest;
+import com.epam.gym.model.dto.TrainerRegistrationRequest;
+import com.epam.gym.model.dto.TraineeUpdateRequest;
+import com.epam.gym.model.dto.TrainerUpdateRequest;
+import com.epam.gym.model.dto.TraineeProfileResponse;
+import com.epam.gym.model.dto.TrainerProfileResponse;
+import com.epam.gym.model.dto.TrainerSummaryResponse;
+import com.epam.gym.model.dto.TrainingResponse;
+import com.epam.gym.model.dto.TrainingTypeResponse;
+import com.epam.gym.model.TrainingInfo;
 import com.epam.gym.model.Role;
 import com.epam.gym.service.AccountService;
 import com.epam.gym.service.TraineeService;
@@ -47,14 +51,14 @@ public class GymFacade {
         this(trainees, trainers, trainings, accounts, null);
     }
 
-    public Trainee createTrainee(Trainee trainee) {
-        var result = trainees.create(trainee);
+    public Credentials createTrainee(TraineeRegistrationRequest trainee) {
+        var result = trainees.register(trainee);
         logCommitted("Trainee registered");
         return result;
     }
 
-    public Trainer createTrainer(Trainer trainer) {
-        var result = trainers.create(trainer);
+    public Credentials createTrainer(TrainerRegistrationRequest trainer) {
+        var result = trainers.register(trainer);
         logCommitted("Trainer registered");
         return result;
     }
@@ -76,19 +80,19 @@ public class GymFacade {
         logCommitted("Account password changed");
     }
 
-    public List<TrainingType> trainingTypes() {
+    public List<TrainingTypeResponse> trainingTypes() {
         if (trainingTypes == null) {
             throw new IllegalStateException("Training type service is unavailable");
         }
-        return trainingTypes.findAll();
+        return trainingTypes.findAllViews();
     }
 
-    public ProfileView<Trainee, Trainer> findTraineeByUsername(Credentials credentials) {
-        return trainees.traineeProfile(credentials);
+    public TraineeProfileResponse findTraineeByUsername(Credentials credentials) {
+        return trainees.profileView(credentials);
     }
 
-    public ProfileView<Trainer, Trainee> findTrainerByUsername(Credentials credentials) {
-        return trainers.trainerProfile(credentials);
+    public TrainerProfileResponse findTrainerByUsername(Credentials credentials) {
+        return trainers.profileView(credentials);
     }
 
     public void changeTraineePassword(Credentials credentials, String newPassword) {
@@ -101,14 +105,14 @@ public class GymFacade {
         logCommitted("Trainer password changed");
     }
 
-    public ProfileView<Trainee, Trainer> updateTrainee(Credentials credentials, Trainee update) {
-        var result = trainees.updateTrainee(credentials, update);
+    public TraineeProfileResponse updateTrainee(Credentials credentials, TraineeUpdateRequest update) {
+        var result = trainees.updateProfile(credentials, update);
         logCommitted("Trainee profile updated");
         return result;
     }
 
-    public ProfileView<Trainer, Trainee> updateTrainer(Credentials credentials, Trainer update) {
-        var result = trainers.updateTrainer(credentials, update);
+    public TrainerProfileResponse updateTrainer(Credentials credentials, TrainerUpdateRequest update) {
+        var result = trainers.updateProfile(credentials, update);
         logCommitted("Trainer profile updated");
         return result;
     }
@@ -128,30 +132,30 @@ public class GymFacade {
         logCommitted("Trainee deleted");
     }
 
-    public List<TrainingView> findTraineeTrainings(Credentials credentials, LocalDate from, LocalDate to,
+    public List<TrainingResponse> findTraineeTrainings(Credentials credentials, LocalDate from, LocalDate to,
                                                    String trainerName, String trainingType) {
-        return trainings.trainings(credentials, Role.TRAINEE, from, to, trainerName, trainingType);
+        return trainings.trainingViews(credentials, Role.TRAINEE, from, to, trainerName, trainingType);
     }
 
-    public List<TrainingView> findTrainerTrainings(Credentials credentials, LocalDate from, LocalDate to,
+    public List<TrainingResponse> findTrainerTrainings(Credentials credentials, LocalDate from, LocalDate to,
                                                    String traineeName) {
-        return trainings.trainings(credentials, Role.TRAINER, from, to, traineeName, null);
+        return trainings.trainingViews(credentials, Role.TRAINER, from, to, traineeName, null);
     }
 
-    public Training addTraining(Credentials credentials, String traineeUsername, String trainerUsername,
+    public TrainingInfo addTraining(Credentials credentials, String traineeUsername, String trainerUsername,
                                 String name, LocalDate date, String type, int durationMinutes) {
-        var result = trainings.addTraining(credentials, traineeUsername, trainerUsername,
+        var result = trainings.addTrainingView(credentials, traineeUsername, trainerUsername,
                 name, date, type, durationMinutes);
         logCommitted("Training added");
         return result;
     }
 
-    public List<Trainer> findUnassignedTrainers(Credentials credentials) {
-        return trainees.unassignedTrainers(credentials);
+    public List<TrainerSummaryResponse> findUnassignedTrainers(Credentials credentials) {
+        return trainees.unassignedTrainerViews(credentials);
     }
 
-    public List<Trainer> replaceTraineeTrainers(Credentials credentials, List<String> trainerUsernames) {
-        var result = trainees.replaceTrainers(credentials, trainerUsernames);
+    public List<TrainerSummaryResponse> replaceTraineeTrainers(Credentials credentials, List<String> trainerUsernames) {
+        var result = trainees.replaceTrainerViews(credentials, trainerUsernames);
         logCommitted("Trainee trainer assignments updated");
         return result;
     }

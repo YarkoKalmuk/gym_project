@@ -1,15 +1,19 @@
 package com.epam.gym.web.controller;
 
-import com.epam.gym.entity.Trainee;
-import com.epam.gym.entity.Trainer;
-import com.epam.gym.entity.Training;
-import com.epam.gym.entity.TrainingType;
+import com.epam.gym.model.dto.TraineeRegistrationRequest;
+import com.epam.gym.model.dto.TrainerRegistrationRequest;
+import com.epam.gym.model.dto.TraineeUpdateRequest;
+import com.epam.gym.model.dto.TrainerUpdateRequest;
+import com.epam.gym.model.dto.TraineeSummaryResponse;
+import com.epam.gym.model.dto.TrainerSummaryResponse;
+import com.epam.gym.model.dto.TrainingTypeResponse;
+import com.epam.gym.model.dto.TraineeProfileResponse;
+import com.epam.gym.model.dto.TrainerProfileResponse;
+import com.epam.gym.model.dto.TrainingResponse;
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.web.RequestTransactionFilter;
 import com.epam.gym.web.RestExceptionHandler;
 import com.epam.gym.model.Credentials;
-import com.epam.gym.model.ProfileView;
-import com.epam.gym.model.TrainingView;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -56,18 +60,10 @@ class GymRestControllersTest {
 
     @Test
     void registersBothRolesAndAuthenticatesThroughBasicCredentials() throws Exception {
-        when(gym.createTrainee(any(Trainee.class))).thenAnswer(invocation -> {
-            var trainee = invocation.getArgument(0, Trainee.class);
-            trainee.setUsername("trainee.user");
-            trainee.setPassword("generated-trainee-password");
-            return trainee;
-        });
-        when(gym.createTrainer(any(Trainer.class))).thenAnswer(invocation -> {
-            var trainer = invocation.getArgument(0, Trainer.class);
-            trainer.setUsername("trainer.user");
-            trainer.setPassword("generated-trainer-password");
-            return trainer;
-        });
+        when(gym.createTrainee(any(TraineeRegistrationRequest.class)))
+                .thenReturn(new Credentials("trainee.user", "generated-trainee-password"));
+        when(gym.createTrainer(any(TrainerRegistrationRequest.class)))
+                .thenReturn(new Credentials("trainer.user", "generated-trainer-password"));
         when(gym.matchesAny(TRAINEE_CREDENTIALS)).thenReturn(true);
 
         mvc.perform(post("/api/trainees").contentType(MediaType.APPLICATION_JSON)
@@ -87,26 +83,19 @@ class GymRestControllersTest {
         mvc.perform(get("/api/authentication").header("Authorization", basic(TRAINEE_CREDENTIALS)))
                 .andExpect(status().isOk())
                 .andExpect(header().exists("X-Transaction-Id"));
+        verify(gym).createTrainee(new TraineeRegistrationRequest("Trainee", "User",
+                LocalDate.of(2000, 1, 2), "Street"));
+        verify(gym).createTrainer(new TrainerRegistrationRequest("Trainer", "User", "yoga"));
         verify(gym).matchesAny(TRAINEE_CREDENTIALS);
     }
 
     @Test
     void handlesTraineeProfileUpdateDeleteAndActivation() throws Exception {
-        var trainee = new Trainee();
-        trainee.setFirstName("Trainee");
-        trainee.setLastName("User");
-        trainee.setUsername(TRAINEE_CREDENTIALS.username());
-        trainee.setActive(true);
-        var trainer = new Trainer();
-        trainer.setFirstName("Trainer");
-        trainer.setLastName("User");
-        trainer.setUsername("trainer.user");
-        var specialization = new TrainingType();
-        specialization.setName("yoga");
-        trainer.setSpecialization(specialization);
-        var view = new ProfileView<Trainee, Trainer>(trainee, List.of(trainer));
+        var trainer = new TrainerSummaryResponse("trainer.user", "Trainer", "User", "yoga");
+        var view = new TraineeProfileResponse(TRAINEE_CREDENTIALS.username(), "Trainee", "User",
+                null, null, true, List.of(trainer));
         when(gym.findTraineeByUsername(TRAINEE_CREDENTIALS)).thenReturn(view);
-        when(gym.updateTrainee(eq(TRAINEE_CREDENTIALS), any(Trainee.class))).thenReturn(view);
+        when(gym.updateTrainee(eq(TRAINEE_CREDENTIALS), any(TraineeUpdateRequest.class))).thenReturn(view);
 
         mvc.perform(get("/api/trainees/trainee.user").header("Authorization", basic(TRAINEE_CREDENTIALS)))
                 .andExpect(status().isOk())
@@ -130,18 +119,11 @@ class GymRestControllersTest {
 
     @Test
     void handlesTrainerProfileUpdateAndActivation() throws Exception {
-        var trainer = new Trainer();
-        trainer.setFirstName("Trainer");
-        trainer.setLastName("User");
-        trainer.setUsername(TRAINER_CREDENTIALS.username());
-        trainer.setActive(true);
-        var trainee = new Trainee();
-        trainee.setFirstName("Trainee");
-        trainee.setLastName("User");
-        trainee.setUsername("trainee.user");
-        var view = new ProfileView<Trainer, Trainee>(trainer, List.of(trainee));
+        var trainee = new TraineeSummaryResponse("trainee.user", "Trainee", "User");
+        var view = new TrainerProfileResponse(TRAINER_CREDENTIALS.username(), "Trainer", "User", "yoga",
+                true, List.of(trainee));
         when(gym.findTrainerByUsername(TRAINER_CREDENTIALS)).thenReturn(view);
-        when(gym.updateTrainer(eq(TRAINER_CREDENTIALS), any(Trainer.class))).thenReturn(view);
+        when(gym.updateTrainer(eq(TRAINER_CREDENTIALS), any(TrainerUpdateRequest.class))).thenReturn(view);
 
         mvc.perform(get("/api/trainers/trainer.user").header("Authorization", basic(TRAINER_CREDENTIALS)))
                 .andExpect(status().isOk())
@@ -159,13 +141,7 @@ class GymRestControllersTest {
 
     @Test
     void handlesAssignmentListsAndUnassignedTrainers() throws Exception {
-        var trainer = new Trainer();
-        trainer.setFirstName("Trainer");
-        trainer.setLastName("User");
-        trainer.setUsername("trainer.user");
-        var specialization = new TrainingType();
-        specialization.setName("yoga");
-        trainer.setSpecialization(specialization);
+        var trainer = new TrainerSummaryResponse("trainer.user", "Trainer", "User", "yoga");
         when(gym.findUnassignedTrainers(TRAINEE_CREDENTIALS)).thenReturn(List.of(trainer));
         when(gym.replaceTraineeTrainers(TRAINEE_CREDENTIALS, List.of("trainer.user"))).thenReturn(List.of(trainer));
 
@@ -184,10 +160,11 @@ class GymRestControllersTest {
     @Test
     void filtersTrainingListsAndAddsTraining() throws Exception {
         var date = LocalDate.of(2025, 3, 10);
-        var row = new TrainingView(1L, "Session", "yoga", date, 45, "Trainee User", "Trainer User");
+        var row = new TrainingResponse("Session", date, "yoga", 45, "Trainer User");
+        var trainerRow = new TrainingResponse("Session", date, "yoga", 45, "Trainee User");
         when(gym.findTraineeTrainings(TRAINEE_CREDENTIALS, date, date, "Trainer", "yoga"))
                 .thenReturn(List.of(row));
-        when(gym.findTrainerTrainings(TRAINER_CREDENTIALS, date, date, "Trainee")).thenReturn(List.of(row));
+        when(gym.findTrainerTrainings(TRAINER_CREDENTIALS, date, date, "Trainee")).thenReturn(List.of(trainerRow));
 
         mvc.perform(get("/api/trainees/trainee.user/trainings")
                         .header("Authorization", basic(TRAINEE_CREDENTIALS))
@@ -214,9 +191,7 @@ class GymRestControllersTest {
 
     @Test
     void handlesTrainingTypesPasswordChangeAndStructuredErrors() throws Exception {
-        var type = new TrainingType();
-        type.setId(7L);
-        type.setName("yoga");
+        var type = new TrainingTypeResponse("yoga", 7L);
         when(gym.matchesAny(TRAINEE_CREDENTIALS)).thenReturn(true);
         when(gym.trainingTypes()).thenReturn(List.of(type));
 
