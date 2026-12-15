@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import static com.epam.gym.repository.Role.TRAINEE;
-import static com.epam.gym.repository.Role.TRAINER;
+import static com.epam.gym.model.Role.TRAINEE;
+import static com.epam.gym.model.Role.TRAINER;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 

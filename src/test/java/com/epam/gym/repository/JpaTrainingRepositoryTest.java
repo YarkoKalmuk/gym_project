@@ -1,5 +1,8 @@
 package com.epam.gym.repository;
 
+import com.epam.gym.repository.impl.*;
+import com.epam.gym.model.Role;
+
 import com.epam.gym.entity.Training;
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
@@ -15,13 +18,13 @@ import java.util.NoSuchElementException;
 
 import static com.epam.gym.repository.PersistenceTestSupport.injectEntityManager;
 import static com.epam.gym.repository.PersistenceTestSupport.query;
-import static com.epam.gym.repository.Role.TRAINEE;
+import static com.epam.gym.model.Role.TRAINEE;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class JpaTrainingRepositoryTest {
     private final EntityManager manager = mock(EntityManager.class);
-    private final TrainingTypeRepository types = new TrainingTypeRepository();
+    private final JpaTrainingTypeRepository types = new JpaTrainingTypeRepository();
     private final JpaTrainingRepository dao = new JpaTrainingRepository(types);
 
     JpaTrainingRepositoryTest() {

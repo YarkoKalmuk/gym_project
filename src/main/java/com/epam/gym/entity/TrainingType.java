@@ -15,7 +15,8 @@ import org.hibernate.annotations.Immutable;
 @Setter
 public class TrainingType {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "training_type_sequence")
+    @SequenceGenerator(name = "training_type_sequence", sequenceName = "training_type_seq", allocationSize = 1)
     private Long id;
 
     @Column(nullable = false, unique = true)

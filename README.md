@@ -92,6 +92,30 @@ A fresh database starts with five training types and empty profile, assignment,
 and training tables. The previous module's sample CSV remains available with
 the legacy storage test fixtures.
 
+Profiles use joined inheritance: each trainee or trainer shares its primary key
+with its row in `users`. Hibernate uses sequences for entity IDs, and HikariCP
+provides a JDBC connection pool.
+
+### Migrating an existing database
+
+Databases created before joined inheritance must be migrated before startup.
+Stop the application and **back up the entire database first**. H2 commits DDL
+automatically, so if migration fails, restore the backup before retrying.
+After running a Maven build to download the H2 dependency, run this once for the
+default database (replace the URL and credentials if using external settings):
+
+```bash
+java -cp "$HOME/.m2/repository/com/h2database/h2/2.3.232/h2-2.3.232.jar" \
+  org.h2.tools.RunScript -url 'jdbc:h2:file:./data/gym' -user sa \
+  -script src/main/resources/db/migrate_to_joined_inheritance.sql
+```
+
+The migration preserves accounts, assignments, and trainings, but profile IDs
+change to their corresponding user IDs. Any external references to the old
+profile IDs must be updated separately. It rejects databases where a user has
+both roles or has no profile; resolve those records before migrating. For a
+fresh database, no migration is needed.
+
 ## Facade operations
 
 Register with `createTrainee` or `createTrainer`. Registration returns the

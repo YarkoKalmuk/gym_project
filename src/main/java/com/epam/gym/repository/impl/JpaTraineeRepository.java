@@ -1,4 +1,6 @@
-package com.epam.gym.repository;
+package com.epam.gym.repository.impl;
+
+import com.epam.gym.repository.TraineeRepository;
 
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
@@ -56,7 +58,7 @@ public class JpaTraineeRepository implements TraineeRepository {
 
     @Override
     public List<Trainee> findAll() {
-        return entityManager.createQuery("from Trainee t join fetch t.account order by t.userId", Trainee.class)
+        return entityManager.createQuery("from Trainee t order by t.userId", Trainee.class)
                 .getResultList();
     }
 
@@ -90,7 +92,7 @@ public class JpaTraineeRepository implements TraineeRepository {
     @Override
     public Trainee requireByUsername(String username) {
         return entityManager.createQuery("""
-                        from Trainee p join fetch p.account where p.account.username = :username
+                        from Trainee p where p.username = :username
                         """, Trainee.class)
                 .setParameter("username", username)
                 .getResultList().stream().findFirst()
@@ -101,8 +103,8 @@ public class JpaTraineeRepository implements TraineeRepository {
     public List<Trainer> assignedTrainers(Long traineeId) {
         return entityManager.createQuery("""
                         select t from Trainee p join p.trainers t
-                        join fetch t.account join fetch t.specialization
-                        where p.userId = :trainee order by t.account.username
+                        join fetch t.specialization
+                        where p.userId = :trainee order by t.username
                         """, Trainer.class)
                 .setParameter("trainee", traineeId)
                 .getResultList();

@@ -1,7 +1,7 @@
 package com.epam.gym.service;
 
 import com.epam.gym.repository.UsernameLookup;
-import com.epam.gym.repository.Role;
+import com.epam.gym.model.Role;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;

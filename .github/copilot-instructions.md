@@ -12,5 +12,6 @@ assignments, and training sessions through `GymFacade`. See
 - Put validation and multi-step transactions in services. Keep the facade
   focused on delegation and after-commit logging.
 - Bind query parameters. Keep plaintext credentials out of storage and logs.
-- Keep the legacy in-memory implementation and CSV fixtures in test sources.
-  Run `mvn clean verify` with JDK 21 before opening a pull request.
+- Keep the legacy CSV fixtures in test sources. Mock repositories in service
+  unit tests and use H2 for persistence integration tests. Run `mvn clean verify`
+  with JDK 21 before opening a pull request.

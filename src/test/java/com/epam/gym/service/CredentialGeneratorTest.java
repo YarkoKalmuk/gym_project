@@ -1,7 +1,7 @@
 package com.epam.gym.service;
 
 import org.junit.jupiter.api.Test;
-import com.epam.gym.repository.Role;
+import com.epam.gym.model.Role;
 import com.epam.gym.repository.UsernameLookup;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;

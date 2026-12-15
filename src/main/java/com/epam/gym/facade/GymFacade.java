@@ -8,7 +8,7 @@ import com.epam.gym.context.RequestTransactionContext;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.TrainingView;
-import com.epam.gym.repository.Role;
+import com.epam.gym.model.Role;
 import com.epam.gym.service.AccountService;
 import com.epam.gym.service.TraineeService;
 import com.epam.gym.service.TrainerService;

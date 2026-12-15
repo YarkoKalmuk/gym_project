@@ -12,7 +12,8 @@ import java.time.LocalDate;
 @Setter
 public class Training {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "training_sequence")
+    @SequenceGenerator(name = "training_sequence", sequenceName = "training_seq", allocationSize = 25)
     private Long id;
     @Transient
     private Long traineeId;
