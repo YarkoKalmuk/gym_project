@@ -22,7 +22,7 @@ entry point.
   successful writes after commit.
 - Bind all user-provided query values as parameters. Store only password hashes
   and keep credentials and personal data out of logs.
-- Keep the legacy CSV loader and in-memory repositories under `src/test`.
-  Cover H2 mappings and transaction behavior with `*IT` integration tests.
+- Keep the legacy CSV loader under `src/test`. Mock repositories in service
+  unit tests and cover H2 mappings and transaction behavior with `*IT` tests.
 - Run `mvn clean verify` with JDK 21. The build requires at least 80% production
   line coverage from unit tests.

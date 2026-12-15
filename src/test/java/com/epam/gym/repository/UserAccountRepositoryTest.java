@@ -1,6 +1,10 @@
 package com.epam.gym.repository;
 
-import com.epam.gym.entity.UserAccount;
+import com.epam.gym.repository.impl.*;
+import com.epam.gym.model.Role;
+
+import com.epam.gym.entity.Trainee;
+import com.epam.gym.entity.User;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
@@ -9,15 +13,15 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Optional;
 
-import static com.epam.gym.repository.Role.TRAINEE;
-import static com.epam.gym.repository.Role.TRAINER;
+import static com.epam.gym.model.Role.TRAINEE;
+import static com.epam.gym.model.Role.TRAINER;
 import static com.epam.gym.repository.PersistenceTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class UserAccountRepositoryTest {
     private final EntityManager manager = mock(EntityManager.class);
-    private final UserAccountRepository dao = new UserAccountRepository();
+    private final JpaUserAccountRepository dao = new JpaUserAccountRepository();
 
     UserAccountRepositoryTest() {
         injectEntityManager(dao, manager);
@@ -50,8 +54,8 @@ class UserAccountRepositoryTest {
 
     @Test
     void rejectsActiveStateRequestWhenNothingChanged() {
-        var account = new UserAccount();
-        var query = query(manager, UserAccount.class, List.of(account));
+        var account = new Trainee();
+        var query = query(manager, User.class, List.of(account));
         dao.changeActiveState("name", true);
         assertTrue(account.isActive());
         assertThrows(IllegalStateException.class, () -> dao.changeActiveState("name", true));

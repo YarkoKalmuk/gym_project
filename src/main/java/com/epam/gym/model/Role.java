@@ -1,3 +1,3 @@
-package com.epam.gym.repository;
+package com.epam.gym.model;
 
 public enum Role { TRAINEE, TRAINER }

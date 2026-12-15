@@ -4,7 +4,7 @@ import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
-import com.epam.gym.repository.Role;
+import com.epam.gym.model.Role;
 import com.epam.gym.repository.TrainerRepository;
 
 import org.springframework.stereotype.Service;

@@ -1,4 +1,8 @@
-package com.epam.gym.repository;
+package com.epam.gym.repository.impl;
+
+import com.epam.gym.model.Role;
+import com.epam.gym.repository.TrainingRepository;
+import com.epam.gym.repository.TrainingTypeRepository;
 
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
@@ -84,7 +88,7 @@ public class JpaTrainingRepository implements TrainingRepository {
                 select new com.epam.gym.model.TrainingView(
                     t.id, t.name, t.type.name, t.date, t.durationMinutes,
                     concat(trainee.firstName, ' ', trainee.lastName), concat(trainer.firstName, ' ', trainer.lastName))
-                from Training t join t.trainee.account trainee join t.trainer.account trainer
+                from Training t join t.trainee trainee join t.trainer trainer
                 """);
         hql.append(" where ").append(owner).append(".username = :username");
         var parameters = new HashMap<String, Object>();

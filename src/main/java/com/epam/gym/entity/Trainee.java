@@ -3,6 +3,7 @@ package com.epam.gym.entity;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -11,7 +12,9 @@ import java.util.List;
 import java.util.Set;
 
 @Entity
+@DynamicUpdate
 @Table(name = "trainee")
+@PrimaryKeyJoinColumn(name = "id")
 @Getter
 @Setter
 public class Trainee extends User {

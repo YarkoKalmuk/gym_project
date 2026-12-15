@@ -1,7 +1,7 @@
 package com.epam.gym.service;
 
 import com.epam.gym.model.Credentials;
-import com.epam.gym.repository.Role;
+import com.epam.gym.model.Role;
 import com.epam.gym.repository.UserAccountRepository;
 
 import org.springframework.security.crypto.password.PasswordEncoder;

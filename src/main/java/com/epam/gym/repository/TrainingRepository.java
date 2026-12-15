@@ -1,5 +1,7 @@
 package com.epam.gym.repository;
 
+import com.epam.gym.model.Role;
+
 import com.epam.gym.entity.Training;
 import com.epam.gym.model.TrainingView;
 

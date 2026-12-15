@@ -3,17 +3,29 @@ package com.epam.gym.entity;
 import jakarta.persistence.*;
 
 import org.hibernate.Hibernate;
+import org.hibernate.annotations.DynamicUpdate;
 
-@MappedSuperclass
+@Entity
+@Table(name = "users")
+@Inheritance(strategy = InheritanceType.JOINED)
+@DynamicUpdate
 public abstract class User {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "users_sequence")
+    @SequenceGenerator(name = "users_sequence", sequenceName = "users_seq", allocationSize = 25)
     @Column(name = "id")
     private Long userId;
 
-    @OneToOne(optional = false, cascade = {CascadeType.PERSIST, CascadeType.REMOVE})
-    @JoinColumn(name = "user_id", nullable = false, unique = true)
-    private UserAccount account = new UserAccount();
+    @Column(name = "first_name", nullable = false)
+    private String firstName;
+    @Column(name = "last_name", nullable = false)
+    private String lastName;
+    @Column(nullable = false, unique = true)
+    private String username;
+    @Column(name = "password_hash", nullable = false)
+    private String passwordHash;
+    @Column(nullable = false)
+    private boolean active;
 
     @Transient
     private String password;
@@ -30,35 +42,35 @@ public abstract class User {
     }
 
     public String getFirstName() {
-        return account.getFirstName();
+        return firstName;
     }
 
     public void setFirstName(String value) {
-        account.setFirstName(value);
+        firstName = value;
     }
 
     public String getLastName() {
-        return account.getLastName();
+        return lastName;
     }
 
     public void setLastName(String value) {
-        account.setLastName(value);
+        lastName = value;
     }
 
     public String getUsername() {
-        return account.getUsername();
+        return username;
     }
 
     public void setUsername(String value) {
-        account.setUsername(value);
+        username = value;
     }
 
     public boolean isActive() {
-        return account.isActive();
+        return active;
     }
 
     public void setActive(boolean value) {
-        account.setActive(value);
+        active = value;
     }
 
     public String getPassword() {
@@ -71,7 +83,7 @@ public abstract class User {
 
     public void initializeAccount(User profile, String passwordHash) {
         setUsername(profile.getUsername());
-        account.setPasswordHash(passwordHash);
+        this.passwordHash = passwordHash;
         updateAccount(profile);
     }
 

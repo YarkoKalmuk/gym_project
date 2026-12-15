@@ -1,4 +1,7 @@
-package com.epam.gym.repository;
+package com.epam.gym.repository.impl;
+
+import com.epam.gym.repository.TrainerRepository;
+import com.epam.gym.repository.TrainingTypeRepository;
 
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
@@ -55,7 +58,7 @@ public class JpaTrainerRepository implements TrainerRepository {
     @Override
     public List<Trainer> findAll() {
         return entityManager.createQuery(
-                        "from Trainer t join fetch t.account join fetch t.specialization order by t.userId",
+                        "from Trainer t join fetch t.specialization order by t.userId",
                         Trainer.class)
                 .getResultList();
     }
@@ -80,7 +83,7 @@ public class JpaTrainerRepository implements TrainerRepository {
     @Override
     public Trainer requireByUsername(String username) {
         return entityManager.createQuery("""
-                        from Trainer p join fetch p.account where p.account.username = :username
+                        from Trainer p where p.username = :username
                         """, Trainer.class)
                 .setParameter("username", username)
                 .getResultList().stream().findFirst()
@@ -90,8 +93,8 @@ public class JpaTrainerRepository implements TrainerRepository {
     @Override
     public List<Trainee> assignedTrainees(Long trainerId) {
         return entityManager.createQuery("""
-                        select p from Trainer t join t.trainees p join fetch p.account
-                        where t.userId = :trainer order by p.account.username
+                        select p from Trainer t join t.trainees p
+                        where t.userId = :trainer order by p.username
                         """, Trainee.class)
                 .setParameter("trainer", trainerId)
                 .getResultList();
@@ -100,10 +103,10 @@ public class JpaTrainerRepository implements TrainerRepository {
     @Override
     public List<Trainer> unassignedTrainers(Long traineeId) {
         return entityManager.createQuery("""
-                        select t from Trainer t join fetch t.account join fetch t.specialization
-                        where t.account.active = true and not exists (
+                        select t from Trainer t join fetch t.specialization
+                        where t.active = true and not exists (
                             select p.userId from Trainee p where p.userId = :trainee and t member of p.trainers)
-                        order by t.account.username
+                        order by t.username
                         """, Trainer.class)
                 .setParameter("trainee", traineeId)
                 .getResultList();

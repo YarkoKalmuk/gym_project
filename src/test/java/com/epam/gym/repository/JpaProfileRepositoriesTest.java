@@ -1,5 +1,8 @@
 package com.epam.gym.repository;
 
+import com.epam.gym.repository.impl.*;
+import com.epam.gym.model.Role;
+
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.TrainingType;
@@ -19,7 +22,7 @@ import static org.mockito.Mockito.*;
 class JpaProfileRepositoriesTest {
     private final EntityManager manager = mock(EntityManager.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
-    private final TrainingTypeRepository types = new TrainingTypeRepository();
+    private final JpaTrainingTypeRepository types = new JpaTrainingTypeRepository();
     private final JpaTraineeRepository trainees = new JpaTraineeRepository(encoder);
     private final JpaTrainerRepository trainers = new JpaTrainerRepository(encoder, types);
 

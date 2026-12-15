@@ -4,7 +4,7 @@ import com.epam.gym.entity.Training;
 import com.epam.gym.entity.TrainingType;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.TrainingView;
-import com.epam.gym.repository.Role;
+import com.epam.gym.model.Role;
 import com.epam.gym.repository.TraineeRepository;
 import com.epam.gym.repository.TrainerRepository;
 import com.epam.gym.repository.TrainingRepository;
