@@ -35,9 +35,9 @@ class ServiceTest {
     void setUp() {
         UsernameLookup usernameLookup = username -> usernames.contains(username);
         var credentials = new CredentialGenerator(usernameLookup);
-        trainees = new TraineeService(traineeRepository, credentials, null, trainerRepository);
-        trainers = new TrainerService(trainerRepository, credentials, null);
-        trainings = new TrainingService(trainingRepository, null, traineeRepository, trainerRepository);
+        trainees = new TraineeService(traineeRepository, credentials, trainerRepository);
+        trainers = new TrainerService(trainerRepository, credentials);
+        trainings = new TrainingService(trainingRepository, traineeRepository, trainerRepository);
 
         when(traineeRepository.create(any())).thenAnswer(invocation -> {
             Trainee profile = invocation.getArgument(0);

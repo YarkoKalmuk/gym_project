@@ -107,7 +107,6 @@ public abstract class User {
 
     @Override
     public final int hashCode() {
-        // IDs are assigned after construction, so the hash must stay stable.
         return Hibernate.getClass(this).hashCode();
     }
 }

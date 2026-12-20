@@ -114,6 +114,9 @@ class GymFacadeIT {
         assertThrows(SecurityException.class, () -> gym.findTrainerByUsername(trainee));
         assertThrows(SecurityException.class, () -> gym.deleteTraineeByUsername(wrong));
         assertThrows(SecurityException.class, () -> gym.changeTraineePassword(wrong, "replacement"));
+        assertThrows(SecurityException.class, () -> gym.updateTrainee(wrong,
+                new TraineeUpdateRequest("Changed", "Smith", null, null, true)));
+        assertEquals("John", gym.findTraineeByUsername(trainee).firstName());
         assertTrue(gym.matchesTrainee(trainee));
     }
 
@@ -162,7 +165,9 @@ class GymFacadeIT {
     void updatesTrainerNameAndPreservesSpecializationAndIdentity() {
         var trainer = registerTrainer("Jane", true);
         var trainerUpdate = new TrainerUpdateRequest("Updated", "Smith", false);
-        gym.updateTrainer(trainer, trainerUpdate);
+        var response = gym.updateTrainer(trainer, trainerUpdate);
+        assertEquals("Updated", response.firstName());
+        assertEquals("yoga", response.specialization());
 
         var savedTrainer = gym.findTrainerByUsername(trainer);
         assertEquals("Updated", savedTrainer.firstName());
@@ -236,13 +241,16 @@ class GymFacadeIT {
         registerTrainer("Inactive", false);
         gym.replaceTraineeTrainers(other, List.of(trainer.username()));
 
-        assertEquals(List.of(trainer.username()), usernames(gym.findUnassignedTrainers(trainee)));
+        var unassigned = gym.findUnassignedTrainers(trainee);
+        assertEquals(List.of(trainer.username()), usernames(unassigned));
+        assertEquals("yoga", unassigned.getFirst().specialization());
         assertEquals(List.of(trainer.username()), usernames(gym.replaceTraineeTrainers(
                 trainee, List.of(trainer.username(), trainer.username()))));
         assertTrue(gym.findUnassignedTrainers(trainee).isEmpty());
         assertEquals(List.of(trainee.username(), other.username()),
                 usernames(gym.findTrainerByUsername(trainer).trainees()));
         assertEquals(List.of(trainer.username()), usernames(gym.findTraineeByUsername(trainee).trainers()));
+        assertEquals("yoga", gym.findTraineeByUsername(trainee).trainers().getFirst().specialization());
     }
 
     @Test

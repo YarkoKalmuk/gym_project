@@ -5,11 +5,13 @@ import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BeanPropertyBindingResult;
@@ -18,6 +20,7 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 class RestExceptionHandlerTest {
     private final RestExceptionHandler handler = new RestExceptionHandler();
@@ -60,6 +63,15 @@ class RestExceptionHandlerTest {
     }
 
     @Test
+    void mapsMissingHeadersAccordingToTheirPurpose() {
+        var parameter = mock(MethodParameter.class);
+        assertError(handler.missingHeader(new MissingRequestHeaderException("authorization", parameter), request),
+                HttpStatus.UNAUTHORIZED, "Invalid credentials or access denied");
+        assertError(handler.missingHeader(new MissingRequestHeaderException("X-Example", parameter), request),
+                HttpStatus.BAD_REQUEST, "Invalid request");
+    }
+
+    @Test
     void unexpectedErrorsExposeOnlyGenericMessageAndTransactionId() {
         RequestTransactionContext.set("tx-unexpected");
         var response = handler.unexpected(new IllegalStateException("password=do-not-return"), request);
@@ -68,7 +80,7 @@ class RestExceptionHandlerTest {
         assertFalse(response.getBody().message().contains("do-not-return"));
     }
 
-    private static void assertError(org.springframework.http.ResponseEntity<com.epam.gym.web.dto.ErrorResponse> response,
+    private static void assertError(org.springframework.http.ResponseEntity<com.epam.gym.model.dto.ErrorResponse> response,
                                     HttpStatus status, String message) {
         assertEquals(status, response.getStatusCode());
         assertNotNull(response.getBody());

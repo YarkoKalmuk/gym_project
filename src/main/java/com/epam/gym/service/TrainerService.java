@@ -5,10 +5,6 @@ import com.epam.gym.entity.Trainer;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.Role;
-import com.epam.gym.model.dto.TrainerRegistrationRequest;
-import com.epam.gym.model.dto.TrainerUpdateRequest;
-import com.epam.gym.model.dto.TrainerProfileResponse;
-import com.epam.gym.entity.TrainingType;
 import com.epam.gym.repository.TrainerRepository;
 
 import org.springframework.stereotype.Service;
@@ -21,12 +17,10 @@ import java.util.NoSuchElementException;
 public class TrainerService {
     private final TrainerRepository repository;
     private final CredentialGenerator credentials;
-    private final AccountService accounts;
 
-    public TrainerService(TrainerRepository repository, CredentialGenerator credentials, AccountService accounts) {
+    public TrainerService(TrainerRepository repository, CredentialGenerator credentials) {
         this.repository = repository;
         this.credentials = credentials;
-        this.accounts = accounts;
     }
 
     public Trainer create(Trainer profile) {
@@ -39,36 +33,6 @@ public class TrainerService {
             profile.setPassword(credentials.generatePassword());
             return repository.create(profile);
         });
-    }
-
-    public Credentials register(TrainerRegistrationRequest input) {
-        if (input == null) {
-            throw new IllegalArgumentException("Trainer details are required");
-        }
-        var profile = new Trainer();
-        profile.setFirstName(input.firstName());
-        profile.setLastName(input.lastName());
-        var type = new TrainingType();
-        type.setName(input.specialization());
-        profile.setSpecialization(type);
-        return ProfileMapper.credentials(create(profile));
-    }
-
-    @Transactional(readOnly = true)
-    public TrainerProfileResponse profileView(Credentials credentials) {
-        return ProfileMapper.trainerProfile(trainerProfile(credentials));
-    }
-
-    @Transactional
-    public TrainerProfileResponse updateProfile(Credentials credentials, TrainerUpdateRequest input) {
-        if (input == null || input.active() == null) {
-            throw new IllegalArgumentException("Trainer details are required");
-        }
-        var profile = new Trainer();
-        profile.setFirstName(input.firstName());
-        profile.setLastName(input.lastName());
-        profile.setActive(input.active());
-        return ProfileMapper.trainerProfile(updateTrainer(credentials, profile));
     }
 
     public Trainer update(Trainer profile) {
@@ -88,14 +52,12 @@ public class TrainerService {
 
     @Transactional(readOnly = true)
     public ProfileView<Trainer, Trainee> trainerProfile(Credentials credentials) {
-        accounts.requireAuthentication(credentials, Role.TRAINER);
         var profile = repository.requireByUsername(credentials.username());
         return new ProfileView<>(profile, repository.assignedTrainees(profile.getUserId()));
     }
 
     @Transactional
     public ProfileView<Trainer, Trainee> updateTrainer(Credentials credentials, Trainer update) {
-        accounts.requireAuthentication(credentials, Role.TRAINER);
         if (update == null) {
             throw new IllegalArgumentException("Trainer details are required");
         }

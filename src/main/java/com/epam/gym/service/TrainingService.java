@@ -5,7 +5,6 @@ import com.epam.gym.entity.TrainingType;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.TrainingView;
 import com.epam.gym.model.TrainingInfo;
-import com.epam.gym.model.dto.TrainingResponse;
 import com.epam.gym.model.Role;
 import com.epam.gym.repository.TraineeRepository;
 import com.epam.gym.repository.TrainerRepository;
@@ -24,14 +23,11 @@ import java.util.logging.Logger;
 public class TrainingService {
     private static final Logger LOG = Logger.getLogger(TrainingService.class.getName());
     private final TrainingRepository repository;
-    private final AccountService accounts;
     private final TraineeRepository trainees;
     private final TrainerRepository trainers;
 
-    public TrainingService(TrainingRepository repository, AccountService accounts,
-                           TraineeRepository trainees, TrainerRepository trainers) {
+    public TrainingService(TrainingRepository repository, TraineeRepository trainees, TrainerRepository trainers) {
         this.repository = repository;
-        this.accounts = accounts;
         this.trainees = trainees;
         this.trainers = trainers;
     }
@@ -52,7 +48,6 @@ public class TrainingService {
 
     public List<TrainingView> trainings(Credentials credentials, Role role, LocalDate from, LocalDate to,
                                         String counterpartName, String type) {
-        accounts.requireAuthentication(credentials, role);
         if (from != null && to != null && from.isAfter(to)) {
             throw new IllegalArgumentException("Start date must be on or before end date");
         }
@@ -62,24 +57,12 @@ public class TrainingService {
                 normalizeFilter(counterpartName), normalizeFilter(type));
     }
 
-    public List<TrainingResponse> trainingViews(Credentials credentials, Role role, LocalDate from, LocalDate to,
-                                                String counterpartName, String type) {
-        return trainings(credentials, role, from, to, counterpartName, type).stream()
-                .map(view -> new TrainingResponse(view.name(), view.date(), view.type(), view.durationMinutes(),
-                        role == Role.TRAINEE ? view.trainerName() : view.traineeName()))
-                .toList();
-    }
-
     @Transactional
     public Training addTraining(Credentials credentials, String traineeUsername, String trainerUsername,
                                 String name, LocalDate date, String type, int durationMinutes) {
-        if (credentials != null && credentials.username() != null
-                && credentials.username().equals(traineeUsername)) {
-            accounts.requireAuthentication(credentials, Role.TRAINEE);
-        } else if (credentials != null && credentials.username() != null
-                && credentials.username().equals(trainerUsername)) {
-            accounts.requireAuthentication(credentials, Role.TRAINER);
-        } else {
+        if (credentials == null || credentials.username() == null
+                || (!credentials.username().equals(traineeUsername)
+                && !credentials.username().equals(trainerUsername))) {
             throw AccountService.authenticationFailure();
         }
         TraineeService.requireText(traineeUsername, "Trainee username is required");

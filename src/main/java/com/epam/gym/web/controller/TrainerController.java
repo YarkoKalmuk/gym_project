@@ -2,7 +2,8 @@ package com.epam.gym.web.controller;
 
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
-import com.epam.gym.web.dto.ActiveStateRequest;
+import com.epam.gym.model.Role;
+import com.epam.gym.model.dto.ActiveStateRequest;
 import com.epam.gym.model.dto.TraineeSummaryResponse;
 import com.epam.gym.model.dto.TrainerProfileResponse;
 import com.epam.gym.model.dto.TrainerRegistrationRequest;
@@ -16,7 +17,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,11 +36,11 @@ import java.util.List;
 @RequestMapping("/api/trainers")
 @Tag(name = "Trainers")
 @ApiResponses({
-        @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class))),
-        @ApiResponse(responseCode = "401", description = "Authentication failed", content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class))),
-        @ApiResponse(responseCode = "404", description = "Trainer or related resource was not found", content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class))),
-        @ApiResponse(responseCode = "409", description = "Request conflicts with current state", content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class))),
-        @ApiResponse(responseCode = "500", description = "Unexpected server error", content = @Content(schema = @Schema(implementation = com.epam.gym.web.dto.ErrorResponse.class)))
+        @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Authentication failed", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class))),
+        @ApiResponse(responseCode = "404", description = "Trainer or related resource was not found", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Request conflicts with current state", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class))),
+        @ApiResponse(responseCode = "500", description = "Unexpected server error", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class)))
 })
 public class TrainerController {
     private final GymFacade gym;
@@ -61,45 +60,41 @@ public class TrainerController {
     @GetMapping("/{username}")
     @Operation(summary = "Get the authenticated trainer profile")
     public TrainerProfileResponse profile(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @CurrentCredentials Credentials credentials,
             @PathVariable("username") String username) {
-        Credentials credentials = RestCredentials.fromAuthorization(authorization);
-        RestCredentials.requirePathOwner(username, credentials);
+        RestCredentials.requireRole(credentials, username, Role.TRAINER, gym);
         return gym.findTrainerByUsername(credentials);
     }
 
     @PutMapping("/{username}")
     @Operation(summary = "Update the authenticated trainer profile")
     public TrainerProfileResponse update(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @CurrentCredentials Credentials credentials,
             @PathVariable("username") String username,
             @Valid @RequestBody TrainerUpdateRequest request) {
-        Credentials credentials = RestCredentials.fromAuthorization(authorization);
-        RestCredentials.requirePathOwner(username, credentials);
+        RestCredentials.requireRole(credentials, username, Role.TRAINER, gym);
         return gym.updateTrainer(credentials, request);
     }
 
     @GetMapping("/{username}/trainings")
     @Operation(summary = "List trainer trainings with optional filters")
     public List<TrainingResponse> trainings(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @CurrentCredentials Credentials credentials,
             @PathVariable("username") String username,
             @RequestParam(name = "periodFrom", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodFrom,
             @RequestParam(name = "periodTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodTo,
             @RequestParam(name = "traineeName", required = false) String traineeName) {
-        Credentials credentials = RestCredentials.fromAuthorization(authorization);
-        RestCredentials.requirePathOwner(username, credentials);
+        RestCredentials.requireRole(credentials, username, Role.TRAINER, gym);
         return gym.findTrainerTrainings(credentials, periodFrom, periodTo, traineeName);
     }
 
     @PatchMapping("/{username}/active")
     @Operation(summary = "Change the trainer active state")
     public ResponseEntity<Void> setActive(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @CurrentCredentials Credentials credentials,
             @PathVariable("username") String username,
             @Valid @RequestBody ActiveStateRequest request) {
-        Credentials credentials = RestCredentials.fromAuthorization(authorization);
-        RestCredentials.requirePathOwner(username, credentials);
+        RestCredentials.requireRole(credentials, username, Role.TRAINER, gym);
         gym.setTrainerActive(credentials, request.active());
         return ResponseEntity.ok().build();
     }

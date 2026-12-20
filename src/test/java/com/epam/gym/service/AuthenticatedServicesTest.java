@@ -35,9 +35,9 @@ class AuthenticatedServicesTest {
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final AccountService accounts = new AccountService(dao, encoder);
     private final CredentialGenerator credentials = new CredentialGenerator(dao);
-    private final TraineeService traineeService = new TraineeService(trainees, credentials, accounts, trainers);
-    private final TrainerService trainerService = new TrainerService(trainers, credentials, accounts);
-    private final TrainingService trainingService = new TrainingService(trainings, accounts, trainees, trainers);
+    private final TraineeService traineeService = new TraineeService(trainees, credentials, trainers);
+    private final TrainerService trainerService = new TrainerService(trainers, credentials);
+    private final TrainingService trainingService = new TrainingService(trainings, trainees, trainers);
 
     @Test
     void rejectsBlankCredentialsBeforeAccessingStorage() {
@@ -48,11 +48,10 @@ class AuthenticatedServicesTest {
     }
 
     @Test
-    void rejectedAuthenticationPreventsProtectedReadsAndWrites() {
-        assertThrows(SecurityException.class, () -> traineeService.traineeProfile(TRAINEE_CREDENTIALS));
-        assertThrows(SecurityException.class, () -> traineeService.deleteTrainee(TRAINEE_CREDENTIALS));
-        assertThrows(SecurityException.class, () -> trainerService.trainerProfile(TRAINER_CREDENTIALS));
-        verify(dao, times(2)).findPasswordHash("trainee", TRAINEE);
+    void rejectedAuthenticationDoesNotAccessBusinessRepositories() {
+        assertFalse(accounts.matches(TRAINEE_CREDENTIALS, TRAINEE));
+        assertFalse(accounts.matches(TRAINER_CREDENTIALS, TRAINER));
+        verify(dao).findPasswordHash("trainee", TRAINEE);
         verify(dao).findPasswordHash("trainer", TRAINER);
         verifyNoMoreInteractions(dao);
         verifyNoInteractions(trainees, trainers, trainings);
@@ -147,7 +146,7 @@ class AuthenticatedServicesTest {
         var profile = new Trainee();
         profile.setUserId(42L);
         when(trainees.requireByUsername("trainee")).thenReturn(profile);
-        accounts.changeActiveState(TRAINER_CREDENTIALS, TRAINER, false);
+        accounts.changeActiveState(TRAINER_CREDENTIALS.username(), false);
         traineeService.deleteTrainee(TRAINEE_CREDENTIALS);
         verify(dao).changeActiveState("trainer", false);
         verify(trainees).deleteById(42L);

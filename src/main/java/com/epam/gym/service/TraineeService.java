@@ -5,10 +5,6 @@ import com.epam.gym.entity.Trainer;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.ProfileView;
 import com.epam.gym.model.Role;
-import com.epam.gym.model.dto.TraineeRegistrationRequest;
-import com.epam.gym.model.dto.TraineeUpdateRequest;
-import com.epam.gym.model.dto.TraineeProfileResponse;
-import com.epam.gym.model.dto.TrainerSummaryResponse;
 import com.epam.gym.repository.TraineeRepository;
 import com.epam.gym.repository.TrainerRepository;
 
@@ -23,14 +19,12 @@ import java.util.NoSuchElementException;
 public class TraineeService {
     private final TraineeRepository repository;
     private final CredentialGenerator credentials;
-    private final AccountService accounts;
     private final TrainerRepository trainers;
 
     public TraineeService(TraineeRepository repository, CredentialGenerator credentials,
-                          AccountService accounts, TrainerRepository trainers) {
+                          TrainerRepository trainers) {
         this.repository = repository;
         this.credentials = credentials;
-        this.accounts = accounts;
         this.trainers = trainers;
     }
 
@@ -44,47 +38,6 @@ public class TraineeService {
             profile.setPassword(credentials.generatePassword());
             return repository.create(profile);
         });
-    }
-
-    public Credentials register(TraineeRegistrationRequest input) {
-        if (input == null) {
-            throw new IllegalArgumentException("Trainee details are required");
-        }
-        var profile = new Trainee();
-        profile.setFirstName(input.firstName());
-        profile.setLastName(input.lastName());
-        profile.setDateOfBirth(input.dateOfBirth());
-        profile.setAddress(input.address());
-        return ProfileMapper.credentials(create(profile));
-    }
-
-    @Transactional(readOnly = true)
-    public TraineeProfileResponse profileView(Credentials credentials) {
-        return ProfileMapper.traineeProfile(traineeProfile(credentials));
-    }
-
-    @Transactional
-    public TraineeProfileResponse updateProfile(Credentials credentials, TraineeUpdateRequest input) {
-        if (input == null || input.active() == null) {
-            throw new IllegalArgumentException("Trainee details are required");
-        }
-        var profile = new Trainee();
-        profile.setFirstName(input.firstName());
-        profile.setLastName(input.lastName());
-        profile.setDateOfBirth(input.dateOfBirth());
-        profile.setAddress(input.address());
-        profile.setActive(input.active());
-        return ProfileMapper.traineeProfile(updateTrainee(credentials, profile));
-    }
-
-    @Transactional(readOnly = true)
-    public List<TrainerSummaryResponse> unassignedTrainerViews(Credentials credentials) {
-        return unassignedTrainers(credentials).stream().map(ProfileMapper::trainer).toList();
-    }
-
-    @Transactional
-    public List<TrainerSummaryResponse> replaceTrainerViews(Credentials credentials, List<String> usernames) {
-        return replaceTrainers(credentials, usernames).stream().map(ProfileMapper::trainer).toList();
     }
 
     public Trainee update(Trainee profile) {
@@ -108,14 +61,12 @@ public class TraineeService {
 
     @Transactional(readOnly = true)
     public ProfileView<Trainee, Trainer> traineeProfile(Credentials credentials) {
-        accounts.requireAuthentication(credentials, Role.TRAINEE);
         var profile = repository.requireByUsername(credentials.username());
         return new ProfileView<>(profile, repository.assignedTrainers(profile.getUserId()));
     }
 
     @Transactional
     public ProfileView<Trainee, Trainer> updateTrainee(Credentials credentials, Trainee update) {
-        accounts.requireAuthentication(credentials, Role.TRAINEE);
         if (update == null) {
             throw new IllegalArgumentException("Trainee details are required");
         }
@@ -132,19 +83,16 @@ public class TraineeService {
 
     @Transactional
     public void deleteTrainee(Credentials credentials) {
-        accounts.requireAuthentication(credentials, Role.TRAINEE);
         repository.deleteById(repository.requireByUsername(credentials.username()).getUserId());
     }
 
     @Transactional(readOnly = true)
     public List<Trainer> unassignedTrainers(Credentials credentials) {
-        accounts.requireAuthentication(credentials, Role.TRAINEE);
         return trainers.unassignedTrainers(repository.requireByUsername(credentials.username()).getUserId());
     }
 
     @Transactional
     public List<Trainer> replaceTrainers(Credentials credentials, List<String> trainerUsernames) {
-        accounts.requireAuthentication(credentials, Role.TRAINEE);
         if (trainerUsernames == null) {
             throw new IllegalArgumentException("Trainer list is required");
         }

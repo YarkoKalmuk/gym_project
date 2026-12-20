@@ -43,6 +43,9 @@ class GymRestWebIT {
                 try {
                     MockMvc mvc = MockMvcBuilders.webAppContextSetup(web)
                             .addFilters(new com.epam.gym.web.RequestTransactionFilter()).build();
+                    mvc.perform(get("/api/authentication"))
+                            .andExpect(status().isUnauthorized())
+                            .andExpect(jsonPath("$.message").value("Invalid credentials or access denied"));
                     JsonNode traineeCredentials = json.readTree(mvc.perform(post("/api/trainees")
                                     .contentType("application/json")
                                     .content("""

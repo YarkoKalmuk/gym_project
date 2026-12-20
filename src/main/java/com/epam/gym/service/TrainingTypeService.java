@@ -1,7 +1,6 @@
 package com.epam.gym.service;
 
 import com.epam.gym.entity.TrainingType;
-import com.epam.gym.model.dto.TrainingTypeResponse;
 import com.epam.gym.repository.TrainingTypeRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +20,4 @@ public class TrainingTypeService {
         return repository.findAll();
     }
 
-    public List<TrainingTypeResponse> findAllViews() {
-        return repository.findAll().stream().map(type -> new TrainingTypeResponse(type.getName(), type.getId())).toList();
-    }
 }

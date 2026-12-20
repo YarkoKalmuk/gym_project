@@ -11,14 +11,14 @@ The main design is a three-layer application: web/controller code handles HTTP, 
 ```text
 HTTP request
   -> RequestTransactionFilter (request ID and request log)
-  -> Controller (HTTP parsing and validation)
-  -> GymFacade (application entry point and successful-write logging)
+  -> Controller (HTTP parsing, validation, and authentication)
+  -> GymFacade (authentication for direct callers and successful-write logging)
   -> Service (business rules, authorization checks, transaction boundaries)
   -> Repository (parameterized JPA/Hibernate queries and persistence)
   -> H2 database
 ```
 
-Spring binds HTTP requests to shared DTOs, which controllers pass through `GymFacade` to services. Services map DTOs to entities, validate rules, call repositories, and return entity-free response DTOs. `RestExceptionHandler` turns known exceptions into a consistent JSON error response.
+Spring binds HTTP requests to DTOs, which controllers pass to `GymFacade`. The facade maps DTOs to domain objects and maps service results back to response DTOs. Services validate rules, manage transactions, and call repositories without depending on API DTOs. `RestExceptionHandler` turns known exceptions into a consistent JSON error response.
 
 Spring collaborators use constructor injection. `AppConfig` enables component scanning and transaction management. Read operations are generally marked read-only; mutating service methods use `@Transactional`. The facade logs successful writes after the service call returns, so the transaction has committed before the success log is emitted.
 
@@ -26,25 +26,27 @@ Spring collaborators use constructor injection. `AppConfig` enables component sc
 
 ### Authentication
 
-The REST API uses HTTP Basic authentication. A client sends `Authorization: Basic <base64(username:password)>`. `RestCredentials.fromAuthorization` checks the prefix, decodes the value, and splits it at the first colon. It returns a `Credentials` record. This is stateless: credentials are presented and checked on each protected request; there is no server-side login session or bearer token.
+The REST API uses HTTP Basic authentication. A client sends `Authorization: Basic <base64(username:password)>`. Protected controllers declare a `@CurrentCredentials` parameter. `CredentialsArgumentResolver`, registered in `RestWebConfig`, reads the required header before the controller runs and uses `RestCredentials.fromAuthorization` to check the prefix, decode the value, and split it at the first colon. A missing header raises `MissingRequestHeaderException` and returns a 401 response. The resolver parses credentials; controller checks still authenticate them. This is stateless: credentials are presented and checked on each protected request; there is no server-side login session or bearer token.
 
 `AccountService` retrieves a password hash from `UserAccountRepository` and calls Spring Security Crypto's `PasswordEncoder.matches` to compare the supplied password with that hash. `AppConfig` configures `Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8()`. On registration, `JpaTraineeRepository` and `JpaTrainerRepository` encode the generated password before persisting it. The plain password is returned once in the registration response; account storage keeps the hash. Password changes also encode the new password before replacing the old hash.
+
+Protected controllers use `RestCredentials` to parse and authenticate credentials through the facade before invoking an operation. The facade authenticates again to protect direct Java callers, so HTTP requests typically verify credentials twice. Password changes also verify the current password inside the transaction and conditionally replace its hash to protect against concurrent changes.
 
 `GET /api/authentication` checks credentials for either account type through `GymFacade.matchesAny`. A successful response is `200 OK`; invalid credentials produce an authentication failure. The endpoint does not create a session.
 
 ### Authorization
 
-Authorization is enforced in the service layer, per operation. `AccountService.requireAuthentication(credentials, role)` ensures the username exists in the requested role and the password matches. Trainer profile and update methods require `Role.TRAINER`; trainee methods require `Role.TRAINEE`. Training history requires the role belonging to the requested history. The training creation flow requires the caller's username to match either the trainee or trainer named in the request, then authenticates that caller under the corresponding role.
+Trainer profile and update methods require `Role.TRAINER`; trainee methods require `Role.TRAINEE`. Training history requires the role belonging to the requested history. The controller and facade check the role and credentials, and training creation also requires the caller's username to match either participant. `TrainingService` retains the participant rule.
 
-For profile routes that include `{username}`, controller methods use `RestCredentials.requirePathOwner` to ensure the URL username is the same as the credential username. This prevents a caller from changing the path to target another account. The service layer still performs authentication and role checks; the controller path check supplements those checks.
+For profile routes that include `{username}`, controller methods use `RestCredentials.requirePathOwner` to ensure the URL username is the same as the credential username. This prevents a caller from changing the path to target another account.
 
-The fixed training-type list allows any authenticated account. Registration is intentionally unauthenticated. Account active state is separate from identity checking: the authentication implementation checks credentials and role; active-state changes are explicit operations. There is no Spring Security filter-chain configuration in this project; these checks are implemented by controllers and services.
+The fixed training-type list allows any authenticated account. Registration is intentionally unauthenticated. Account active state is separate from identity checking: the authentication implementation checks credentials and role; active-state changes are explicit operations. There is no Spring Security filter-chain configuration in this project; authentication is initiated by controllers and the facade, using `AccountService` for credential verification.
 
 ### TrainingController specifically
 
 `TrainingController` is rooted at `/api` and provides two operations:
 
-- `POST /api/trainings`: validates a `TrainingCreateRequest`, parses Basic credentials, and delegates to `GymFacade.addTraining`. It passes trainee and trainer usernames, name, date, and duration; the type is `null` because this request model omits a type. `TrainingService` authenticates the caller as one of the named participants, loads both profiles, defaults the training type to the trainer's specialization, and asks the repository to save the training. The successful response has no body.
+- `POST /api/trainings`: validates a `TrainingCreateRequest`, authenticates the named participant, and delegates to `GymFacade.addTraining`. It passes trainee and trainer usernames, name, date, and duration; the type is `null` because this request model omits a type. `TrainingService` checks the participant rule, loads both profiles, defaults the training type to the trainer's specialization, and asks the repository to save the training. The successful response has no body.
 - `GET /api/training-types`: parses and validates credentials with `gym.matchesAny` and returns the `TrainingTypeResponse` catalog supplied by the facade.
 
 The controller is an HTTP adapter; the participant ownership rule and training creation workflow live in `TrainingService`, not in the controller.
@@ -75,9 +77,9 @@ Credentials and personal details are not intended for logs. `Credentials.toStrin
 | `src/main/java/com/epam/gym/facade/GymFacade.java` | Public application interface. Delegates to services and emits success logs after writes complete. |
 | `src/main/java/com/epam/gym/service/AccountService.java` | Credential verification, role-aware authentication, password changes, and active-state changes. |
 | `src/main/java/com/epam/gym/service/CredentialGenerator.java` | Generates usernames/passwords, checks name-role availability, and retries registration after username uniqueness conflicts. |
-| `src/main/java/com/epam/gym/service/TraineeService.java` | Trainee registration, profile operations, deletion, trainer assignment management, and authenticated trainee actions. |
-| `src/main/java/com/epam/gym/service/TrainerService.java` | Trainer registration and updates, profile lookup, and trainer-role authentication. |
-| `src/main/java/com/epam/gym/service/TrainingService.java` | Creates sessions, authenticates training participants, and queries role-scoped training history with date/name/type filters. |
+| `src/main/java/com/epam/gym/service/TraineeService.java` | Trainee registration, profile operations, deletion, and trainer assignment management. |
+| `src/main/java/com/epam/gym/service/TrainerService.java` | Trainer registration, updates, and profile lookup. |
+| `src/main/java/com/epam/gym/service/TrainingService.java` | Creates sessions, enforces participant ownership, and queries role-scoped training history with date/name/type filters. |
 | `src/main/java/com/epam/gym/service/TrainingTypeService.java` | Reads the fixed training-type catalog. |
 
 ### Domain and transfer models
@@ -118,14 +120,14 @@ Credentials and personal details are not intended for logs. `Credentials.toStrin
 | `src/main/java/com/epam/gym/web/RestExceptionHandler.java` | Maps validation, authentication, not-found, conflict, and unexpected errors to REST responses. |
 | `src/main/java/com/epam/gym/web/controller/AuthController.java` | Login check and password-change endpoints. |
 | `src/main/java/com/epam/gym/web/controller/RestCredentials.java` | Parses HTTP Basic credentials and checks URL ownership. |
-| `src/main/java/com/epam/gym/service/ProfileMapper.java` | Converts profile entities and assignments to response DTOs within service transactions. |
+| `src/main/java/com/epam/gym/facade/ProfileMapper.java` | Converts between API DTOs and domain profiles for the facade. |
 | `src/main/java/com/epam/gym/web/controller/TraineeController.java` | HTTP endpoints for trainee registration, profile, trainers, history, deletion, and active state. |
 | `src/main/java/com/epam/gym/web/controller/TrainerController.java` | HTTP endpoints for trainer registration, profile, history, and active state. |
 | `src/main/java/com/epam/gym/web/controller/TrainingController.java` | HTTP endpoints to add a training and list training types. |
 
 ### REST DTO files
 
-Shared DTOs live in `src/main/java/com/epam/gym/model/dto/`. HTTP-only request and error DTOs remain in `src/main/java/com/epam/gym/web/dto/`. All keep HTTP payloads separate from JPA entities.
+DTOs live in `src/main/java/com/epam/gym/model/dto/`. They keep HTTP payloads separate from JPA entities.
 
 | File | Purpose |
 |---|---|
@@ -177,7 +179,7 @@ Tests live under `src/test/java/com/epam/gym/`. Unit tests generally isolate ser
 | `repository/JpaTrainingRepositoryTest.java` | Tests training repository persistence and queries. |
 | `repository/PersistenceTestSupport.java` | Shared setup/helpers for persistence tests. |
 | `repository/UserAccountRepositoryTest.java` | Tests account lookup, password hash, role, and state queries. |
-| `service/AuthenticatedServicesTest.java` | Tests role and credential checks in authenticated service operations. |
+| `service/AuthenticatedServicesTest.java` | Tests account credential verification and service business operations. |
 | `service/CredentialGeneratorTest.java` | Tests credential generation and name/role rules. |
 | `service/RegistrationRetryTest.java` | Tests retry behavior for username uniqueness conflicts. |
 | `service/ServiceTest.java` | Unit tests for service business logic. |
@@ -188,7 +190,7 @@ Tests live under `src/test/java/com/epam/gym/`. Unit tests generally isolate ser
 | `web/RequestTransactionFilterTest.java` | Tests transaction ID setup, response header, and request logging behavior. |
 | `web/RestExceptionHandlerTest.java` | Tests exception-to-HTTP error mapping. |
 | `web/controller/GymRestControllersTest.java` | Tests REST controller request handling. |
-| `service/ApplicationModelsTest.java` | Tests service mapping between shared DTOs and entities. |
+| `facade/ApplicationModelsTest.java` | Tests facade mapping between API DTOs and domain objects. |
 | `src/test/resources/data/gym.csv` | Sample legacy gym records for tests. |
 | `src/test/resources/empty.csv` | Empty fixture used by tests. |
 | `src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker` | Configures Mockito's mock maker for the test environment. |

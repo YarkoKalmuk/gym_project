@@ -23,8 +23,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import org.springframework.web.bind.MissingRequestHeaderException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -44,6 +46,9 @@ class GymRestControllersTest {
     @BeforeEach
     void setUp() {
         gym = mock(GymFacade.class);
+        when(gym.matchesTrainee(TRAINEE_CREDENTIALS)).thenReturn(true);
+        when(gym.matchesTrainer(TRAINER_CREDENTIALS)).thenReturn(true);
+        when(gym.matchesAny(TRAINEE_CREDENTIALS)).thenReturn(true);
         var mapper = new ObjectMapper().registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         var validator = new LocalValidatorFactoryBean();
@@ -52,6 +57,7 @@ class GymRestControllersTest {
         mvc = MockMvcBuilders.standaloneSetup(new AuthController(gym), new TraineeController(gym),
                         new TrainerController(gym), new TrainingController(gym))
                 .setControllerAdvice(new RestExceptionHandler())
+                .setCustomArgumentResolvers(new CredentialsArgumentResolver())
                 .setValidator(validator)
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
                 .addFilters(new RequestTransactionFilter())
@@ -193,7 +199,7 @@ class GymRestControllersTest {
     void handlesTrainingTypesPasswordChangeAndStructuredErrors() throws Exception {
         var type = new TrainingTypeResponse("yoga", 7L);
         when(gym.matchesAny(TRAINEE_CREDENTIALS)).thenReturn(true);
-        when(gym.trainingTypes()).thenReturn(List.of(type));
+        when(gym.trainingTypes(TRAINEE_CREDENTIALS)).thenReturn(List.of(type));
 
         mvc.perform(get("/api/training-types").header("Authorization", basic(TRAINEE_CREDENTIALS)))
                 .andExpect(status().isOk())
@@ -216,6 +222,96 @@ class GymRestControllersTest {
                 .andExpect(jsonPath("$.message").value("Invalid credentials or access denied"));
         mvc.perform(get("/api/trainees/trainee.user").header("Authorization", basic(TRAINER_CREDENTIALS)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void protectedEndpointsRejectMissingAuthorizationBeforeCallingTheFacade() throws Exception {
+        List<MockHttpServletRequestBuilder> requests = List.of(
+                get("/api/authentication"),
+                put("/api/authentication/password"),
+                get("/api/trainees/trainee.user"),
+                put("/api/trainees/trainee.user"),
+                delete("/api/trainees/trainee.user"),
+                get("/api/trainees/trainee.user/unassigned-trainers"),
+                put("/api/trainees/trainee.user/trainers"),
+                get("/api/trainees/trainee.user/trainings"),
+                patch("/api/trainees/trainee.user/active"),
+                get("/api/trainers/trainer.user"),
+                put("/api/trainers/trainer.user"),
+                get("/api/trainers/trainer.user/trainings"),
+                patch("/api/trainers/trainer.user/active"),
+                post("/api/trainings"),
+                get("/api/training-types"));
+
+        for (var request : requests) {
+            mvc.perform(request)
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.message").value("Invalid credentials or access denied"))
+                    .andExpect(jsonPath("$.transactionId").isNotEmpty())
+                    .andExpect(result -> assertInstanceOf(MissingRequestHeaderException.class,
+                            result.getResolvedException()));
+        }
+        verifyNoInteractions(gym);
+    }
+
+    @Test
+    void malformedAuthorizationIsStillRejected() throws Exception {
+        mvc.perform(get("/api/authentication").header("Authorization", "Basic not-base64!"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid credentials or access denied"));
+        verifyNoInteractions(gym);
+    }
+
+    @Test
+    void protectedEndpointsRejectInvalidPasswordsBeforeCallingOperations() throws Exception {
+        var traineeAuth = basic(new Credentials("trainee.user", "wrong"));
+        var trainerAuth = basic(new Credentials("trainer.user", "wrong"));
+        List<MockHttpServletRequestBuilder> requests = List.of(
+                get("/api/authentication").header("Authorization", traineeAuth),
+                put("/api/authentication/password").header("Authorization", traineeAuth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"newPassword\":\"new-secret\"}"),
+                get("/api/trainees/trainee.user").header("Authorization", traineeAuth),
+                put("/api/trainees/trainee.user").header("Authorization", traineeAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"First\",\"lastName\":\"Last\",\"active\":true}"),
+                delete("/api/trainees/trainee.user").header("Authorization", traineeAuth),
+                get("/api/trainees/trainee.user/unassigned-trainers").header("Authorization", traineeAuth),
+                put("/api/trainees/trainee.user/trainers").header("Authorization", traineeAuth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"trainers\":[]}"),
+                get("/api/trainees/trainee.user/trainings").header("Authorization", traineeAuth),
+                patch("/api/trainees/trainee.user/active").header("Authorization", traineeAuth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":true}"),
+                get("/api/trainers/trainer.user").header("Authorization", trainerAuth),
+                put("/api/trainers/trainer.user").header("Authorization", trainerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"First\",\"lastName\":\"Last\",\"active\":true}"),
+                get("/api/trainers/trainer.user/trainings").header("Authorization", trainerAuth),
+                patch("/api/trainers/trainer.user/active").header("Authorization", trainerAuth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":true}"),
+                post("/api/trainings").header("Authorization", traineeAuth)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"traineeUsername":"trainee.user","trainerUsername":"trainer.user",
+                                 "trainingName":"Session","trainingDate":"2025-03-10","trainingDuration":45}
+                                """),
+                get("/api/training-types").header("Authorization", traineeAuth));
+
+        for (var request : requests) {
+            mvc.perform(request).andExpect(status().isUnauthorized());
+        }
+        verify(gym, never()).changePassword(any(), anyString());
+        verify(gym, never()).findTraineeByUsername(any());
+        verify(gym, never()).updateTrainee(any(), any());
+        verify(gym, never()).deleteTraineeByUsername(any());
+        verify(gym, never()).findUnassignedTrainers(any());
+        verify(gym, never()).replaceTraineeTrainers(any(), any());
+        verify(gym, never()).findTraineeTrainings(any(), any(), any(), any(), any());
+        verify(gym, never()).setTraineeActive(any(), anyBoolean());
+        verify(gym, never()).findTrainerByUsername(any());
+        verify(gym, never()).updateTrainer(any(), any());
+        verify(gym, never()).findTrainerTrainings(any(), any(), any(), any());
+        verify(gym, never()).setTrainerActive(any(), anyBoolean());
+        verify(gym, never()).addTraining(any(), any(), any(), any(), any(), any(), anyInt());
+        verify(gym, never()).trainingTypes(any());
     }
 
     private static String basic(Credentials credentials) {

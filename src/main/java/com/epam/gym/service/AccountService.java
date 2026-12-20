@@ -59,9 +59,8 @@ public class AccountService {
     }
 
     @Transactional
-    public void changeActiveState(Credentials credentials, Role role, boolean active) {
-        requireAuthentication(credentials, role);
-        accounts.changeActiveState(credentials.username(), active);
+    public void changeActiveState(String username, boolean active) {
+        accounts.changeActiveState(username, active);
     }
 
     private Optional<String> matchingHash(Credentials credentials, Role role) {

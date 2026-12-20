@@ -52,13 +52,13 @@ public class GymFacade {
     }
 
     public Credentials createTrainee(TraineeRegistrationRequest trainee) {
-        var result = trainees.register(trainee);
+        var result = ProfileMapper.credentials(trainees.create(ProfileMapper.trainee(trainee)));
         logCommitted("Trainee registered");
         return result;
     }
 
     public Credentials createTrainer(TrainerRegistrationRequest trainer) {
-        var result = trainers.register(trainer);
+        var result = ProfileMapper.credentials(trainers.create(ProfileMapper.trainer(trainer)));
         logCommitted("Trainer registered");
         return result;
     }
@@ -76,74 +76,98 @@ public class GymFacade {
     }
 
     public void changePassword(Credentials credentials, String newPassword) {
+        requireAny(credentials);
         accounts.changePassword(credentials, newPassword);
         logCommitted("Account password changed");
     }
 
-    public List<TrainingTypeResponse> trainingTypes() {
+    public List<TrainingTypeResponse> trainingTypes(Credentials credentials) {
+        requireAny(credentials);
         if (trainingTypes == null) {
             throw new IllegalStateException("Training type service is unavailable");
         }
-        return trainingTypes.findAllViews();
+        return trainingTypes.findAll().stream()
+                .map(type -> new TrainingTypeResponse(type.getName(), type.getId())).toList();
     }
 
     public TraineeProfileResponse findTraineeByUsername(Credentials credentials) {
-        return trainees.profileView(credentials);
+        requireRole(credentials, Role.TRAINEE);
+        return ProfileMapper.traineeProfile(trainees.traineeProfile(credentials));
     }
 
     public TrainerProfileResponse findTrainerByUsername(Credentials credentials) {
-        return trainers.profileView(credentials);
+        requireRole(credentials, Role.TRAINER);
+        return ProfileMapper.trainerProfile(trainers.trainerProfile(credentials));
     }
 
     public void changeTraineePassword(Credentials credentials, String newPassword) {
+        requireRole(credentials, Role.TRAINEE);
         accounts.changePassword(credentials, Role.TRAINEE, newPassword);
         logCommitted("Trainee password changed");
     }
 
     public void changeTrainerPassword(Credentials credentials, String newPassword) {
+        requireRole(credentials, Role.TRAINER);
         accounts.changePassword(credentials, Role.TRAINER, newPassword);
         logCommitted("Trainer password changed");
     }
 
     public TraineeProfileResponse updateTrainee(Credentials credentials, TraineeUpdateRequest update) {
-        var result = trainees.updateProfile(credentials, update);
+        requireRole(credentials, Role.TRAINEE);
+        var result = ProfileMapper.traineeProfile(trainees.updateTrainee(credentials, ProfileMapper.trainee(update)));
         logCommitted("Trainee profile updated");
         return result;
     }
 
     public TrainerProfileResponse updateTrainer(Credentials credentials, TrainerUpdateRequest update) {
-        var result = trainers.updateProfile(credentials, update);
+        requireRole(credentials, Role.TRAINER);
+        var result = ProfileMapper.trainerProfile(trainers.updateTrainer(credentials, ProfileMapper.trainer(update)));
         logCommitted("Trainer profile updated");
         return result;
     }
 
     public void setTraineeActive(Credentials credentials, boolean active) {
-        accounts.changeActiveState(credentials, Role.TRAINEE, active);
+        requireRole(credentials, Role.TRAINEE);
+        accounts.changeActiveState(credentials.username(), active);
         logCommitted("Trainee active state changed");
     }
 
     public void setTrainerActive(Credentials credentials, boolean active) {
-        accounts.changeActiveState(credentials, Role.TRAINER, active);
+        requireRole(credentials, Role.TRAINER);
+        accounts.changeActiveState(credentials.username(), active);
         logCommitted("Trainer active state changed");
     }
 
     public void deleteTraineeByUsername(Credentials credentials) {
+        requireRole(credentials, Role.TRAINEE);
         trainees.deleteTrainee(credentials);
         logCommitted("Trainee deleted");
     }
 
     public List<TrainingResponse> findTraineeTrainings(Credentials credentials, LocalDate from, LocalDate to,
                                                    String trainerName, String trainingType) {
-        return trainings.trainingViews(credentials, Role.TRAINEE, from, to, trainerName, trainingType);
+        requireRole(credentials, Role.TRAINEE);
+        return trainings.trainings(credentials, Role.TRAINEE, from, to, trainerName, trainingType).stream()
+                .map(view -> ProfileMapper.training(view, Role.TRAINEE)).toList();
     }
 
     public List<TrainingResponse> findTrainerTrainings(Credentials credentials, LocalDate from, LocalDate to,
                                                    String traineeName) {
-        return trainings.trainingViews(credentials, Role.TRAINER, from, to, traineeName, null);
+        requireRole(credentials, Role.TRAINER);
+        return trainings.trainings(credentials, Role.TRAINER, from, to, traineeName, null).stream()
+                .map(view -> ProfileMapper.training(view, Role.TRAINER)).toList();
     }
 
     public TrainingInfo addTraining(Credentials credentials, String traineeUsername, String trainerUsername,
                                 String name, LocalDate date, String type, int durationMinutes) {
+        if (credentials != null && credentials.username() != null && credentials.username().equals(traineeUsername)) {
+            requireRole(credentials, Role.TRAINEE);
+        } else if (credentials != null && credentials.username() != null
+                && credentials.username().equals(trainerUsername)) {
+            requireRole(credentials, Role.TRAINER);
+        } else {
+            throw new SecurityException("Invalid credentials or access denied");
+        }
         var result = trainings.addTrainingView(credentials, traineeUsername, trainerUsername,
                 name, date, type, durationMinutes);
         logCommitted("Training added");
@@ -151,13 +175,28 @@ public class GymFacade {
     }
 
     public List<TrainerSummaryResponse> findUnassignedTrainers(Credentials credentials) {
-        return trainees.unassignedTrainerViews(credentials);
+        requireRole(credentials, Role.TRAINEE);
+        return trainees.unassignedTrainers(credentials).stream().map(ProfileMapper::trainer).toList();
     }
 
     public List<TrainerSummaryResponse> replaceTraineeTrainers(Credentials credentials, List<String> trainerUsernames) {
-        var result = trainees.replaceTrainerViews(credentials, trainerUsernames);
+        requireRole(credentials, Role.TRAINEE);
+        var result = trainees.replaceTrainers(credentials, trainerUsernames).stream()
+                .map(ProfileMapper::trainer).toList();
         logCommitted("Trainee trainer assignments updated");
         return result;
+    }
+
+    private void requireRole(Credentials credentials, Role role) {
+        if (!accounts.matches(credentials, role)) {
+            throw new SecurityException("Invalid credentials or access denied");
+        }
+    }
+
+    private void requireAny(Credentials credentials) {
+        if (!accounts.matchesAny(credentials)) {
+            throw new SecurityException("Invalid credentials or access denied");
+        }
     }
 
     private static void logCommitted(String message) {
