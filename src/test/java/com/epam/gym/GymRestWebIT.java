@@ -65,12 +65,25 @@ class GymRestWebIT {
                     String trainerUsername = trainerCredentials.path("username").asText();
                     String trainerAuth = basic(trainerUsername, trainerCredentials.path("password").asText());
 
+                    String wrongAuth = basic(traineeUsername, "wrong");
+                    mvc.perform(get("/api/trainees/" + traineeUsername).header("Authorization", wrongAuth))
+                            .andExpect(status().isUnauthorized());
+                    mvc.perform(put("/api/trainees/" + traineeUsername).header("Authorization", wrongAuth)
+                                    .contentType("application/json")
+                                    .content("{\"firstName\":\"Changed\",\"lastName\":\"Trainee\",\"active\":true}"))
+                            .andExpect(status().isUnauthorized());
+                    mvc.perform(delete("/api/trainees/" + traineeUsername).header("Authorization", wrongAuth))
+                            .andExpect(status().isUnauthorized());
+                    mvc.perform(get("/api/trainers/" + traineeUsername).header("Authorization", traineeAuth))
+                            .andExpect(status().isUnauthorized());
+
                     var profileResult = mvc.perform(get("/api/trainees/" + traineeUsername)
                                     .header("Authorization", traineeAuth))
                             .andExpect(status().isOk())
                             .andExpect(header().exists("X-Transaction-Id"))
                             .andReturn();
                     JsonNode profile = json.readTree(profileResult.getResponse().getContentAsString());
+                    assertEquals("Avery", profile.path("firstName").asText());
                     assertEquals("2001-04-05", profile.path("dateOfBirth").asText());
                     assertFalse(profile.has("password"));
 

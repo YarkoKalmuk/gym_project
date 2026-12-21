@@ -100,9 +100,9 @@ class ApplicationModelsTest {
         when(typeService.findAll()).thenReturn(List.of(type));
         var accounts = mock(AccountService.class);
         var credentials = new Credentials("user", "secret");
-        when(accounts.matchesAny(credentials)).thenReturn(true);
         var facade = new GymFacade(mock(TraineeService.class), mock(TrainerService.class),
                 mock(TrainingService.class), accounts, typeService);
         assertEquals(List.of(new TrainingTypeResponse("yoga", 3L)), facade.trainingTypes(credentials));
+        verifyNoInteractions(accounts);
     }
 }

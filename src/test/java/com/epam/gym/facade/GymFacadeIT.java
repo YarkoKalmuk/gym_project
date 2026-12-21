@@ -106,28 +106,13 @@ class GymFacadeIT {
     }
 
     @Test
-    void profileActionsRequireValidCredentialsForTheRequestedRole() {
+    void passwordChangesStillRequireTheCurrentPassword() {
         var trainee = registerTrainee("John");
         var wrong = new Credentials(trainee.username(), "wrong");
 
-        assertThrows(SecurityException.class, () -> gym.findTraineeByUsername(wrong));
-        assertThrows(SecurityException.class, () -> gym.findTrainerByUsername(trainee));
-        assertThrows(SecurityException.class, () -> gym.deleteTraineeByUsername(wrong));
         assertThrows(SecurityException.class, () -> gym.changeTraineePassword(wrong, "replacement"));
-        assertThrows(SecurityException.class, () -> gym.updateTrainee(wrong,
-                new TraineeUpdateRequest("Changed", "Smith", null, null, true)));
-        assertEquals("John", gym.findTraineeByUsername(trainee).firstName());
+        assertThrows(SecurityException.class, () -> gym.changePassword(wrong, "replacement"));
         assertTrue(gym.matchesTrainee(trainee));
-    }
-
-    @Test
-    void trainingHistoryAndAssignmentsRequireValidCredentials() {
-        var trainee = registerTrainee("John");
-        var wrong = new Credentials(trainee.username(), "wrong");
-
-        assertThrows(SecurityException.class, () -> gym.findUnassignedTrainers(wrong));
-        assertThrows(SecurityException.class, () -> gym.replaceTraineeTrainers(wrong, List.of()));
-        assertThrows(SecurityException.class, () -> gym.findTraineeTrainings(wrong, null, null, null, null));
     }
 
     @Test

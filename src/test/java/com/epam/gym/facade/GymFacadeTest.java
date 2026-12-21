@@ -19,7 +19,6 @@ import com.epam.gym.service.AccountService;
 import com.epam.gym.service.TraineeService;
 import com.epam.gym.service.TrainerService;
 import com.epam.gym.service.TrainingService;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -44,13 +43,6 @@ class GymFacadeTest {
     private final TrainingService trainingService = mock(TrainingService.class);
     private final AccountService accounts = mock(AccountService.class);
     private final GymFacade facade = new GymFacade(traineeService, trainerService, trainingService, accounts);
-
-    @BeforeEach
-    void authenticate() {
-        when(accounts.matches(CREDENTIALS, TRAINEE)).thenReturn(true);
-        when(accounts.matches(CREDENTIALS, TRAINER)).thenReturn(true);
-        when(accounts.matchesAny(CREDENTIALS)).thenReturn(true);
-    }
 
     @Test
     void publicFacadeMethodsDoNotExposePersistenceEntities() {
@@ -87,6 +79,7 @@ class GymFacadeTest {
         when(traineeService.create(any(Trainee.class))).thenReturn(createdTrainee);
         when(trainerService.create(any(Trainer.class))).thenReturn(createdTrainer);
         when(accounts.matches(CREDENTIALS, TRAINEE)).thenReturn(true);
+        when(accounts.matches(CREDENTIALS, TRAINER)).thenReturn(true);
         assertEquals(CREDENTIALS, facade.createTrainee(trainee));
         assertEquals(CREDENTIALS, facade.createTrainer(trainer));
         verify(traineeService).create(argThat(value -> value.getFirstName().equals("T")
@@ -141,6 +134,8 @@ class GymFacadeTest {
         verify(accounts).changeActiveState(CREDENTIALS.username(), true);
         verify(accounts).changeActiveState(CREDENTIALS.username(), false);
         verify(traineeService).deleteTrainee(CREDENTIALS);
+        verify(accounts, never()).matches(any(), any());
+        verify(accounts, never()).matchesAny(any());
     }
 
     @Test
@@ -171,34 +166,15 @@ class GymFacadeTest {
         assertSame(training, facade.addTraining(CREDENTIALS, "user", "trainer", "Session", date, "yoga", 30));
         assertEquals(trainers, facade.findUnassignedTrainers(CREDENTIALS));
         assertEquals(trainers, facade.replaceTraineeTrainers(CREDENTIALS, requested));
+        verifyNoInteractions(accounts);
     }
 
     @Test
-    void directCallsRejectInvalidCredentialsBeforeBusinessOperations() {
-        var wrong = new Credentials("user", "wrong");
-        assertThrows(SecurityException.class, () -> facade.findTraineeByUsername(wrong));
-        assertThrows(SecurityException.class, () -> facade.findTrainerByUsername(wrong));
-        assertThrows(SecurityException.class, () -> facade.updateTrainee(wrong,
-                new TraineeUpdateRequest("A", "B", null, null, true)));
-        assertThrows(SecurityException.class, () -> facade.updateTrainer(wrong,
-                new TrainerUpdateRequest("A", "B", true)));
-        assertThrows(SecurityException.class, () -> facade.deleteTraineeByUsername(wrong));
-        assertThrows(SecurityException.class, () -> facade.setTraineeActive(wrong, true));
-        assertThrows(SecurityException.class, () -> facade.setTrainerActive(wrong, true));
-        assertThrows(SecurityException.class, () -> facade.findUnassignedTrainers(wrong));
-        assertThrows(SecurityException.class, () -> facade.replaceTraineeTrainers(wrong, List.of()));
-        assertThrows(SecurityException.class, () -> facade.findTraineeTrainings(wrong, null, null, null, null));
-        assertThrows(SecurityException.class, () -> facade.findTrainerTrainings(wrong, null, null, null));
-        assertThrows(SecurityException.class, () -> facade.addTraining(wrong, "user", "trainer", "S",
-                LocalDate.of(2026, 1, 1), "yoga", 30));
-        assertThrows(SecurityException.class, () -> facade.trainingTypes(wrong));
-        assertThrows(SecurityException.class, () -> facade.changePassword(wrong, "new"));
-        assertThrows(SecurityException.class, () -> facade.changeTraineePassword(wrong, "new"));
-        assertThrows(SecurityException.class, () -> facade.changeTrainerPassword(wrong, "new"));
-        verifyNoInteractions(traineeService, trainerService, trainingService);
-        verify(accounts, never()).changeActiveState(anyString(), anyBoolean());
-        verify(accounts, never()).changePassword(any(), anyString());
-        verify(accounts, never()).changePassword(any(), any(), anyString());
+    void passwordChangesDelegateWithoutRepeatingAuthentication() {
+        facade.changePassword(CREDENTIALS, "new");
+        verify(accounts).changePassword(CREDENTIALS, "new");
+        verify(accounts, never()).matchesAny(any());
+        verify(accounts, never()).matches(any(), any());
     }
 
     @Test
