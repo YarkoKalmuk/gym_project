@@ -1,86 +1,185 @@
 package com.epam.gym.facade;
 
-import com.epam.gym.model.Trainee;
-import com.epam.gym.model.Trainer;
-import com.epam.gym.model.Training;
+import com.epam.gym.context.RequestTransactionContext;
+import com.epam.gym.model.Credentials;
+import com.epam.gym.model.dto.TraineeRegistrationRequest;
+import com.epam.gym.model.dto.TrainerRegistrationRequest;
+import com.epam.gym.model.dto.TraineeUpdateRequest;
+import com.epam.gym.model.dto.TrainerUpdateRequest;
+import com.epam.gym.model.dto.TraineeProfileResponse;
+import com.epam.gym.model.dto.TrainerProfileResponse;
+import com.epam.gym.model.dto.TrainerSummaryResponse;
+import com.epam.gym.model.dto.TrainingResponse;
+import com.epam.gym.model.dto.TrainingTypeResponse;
+import com.epam.gym.model.TrainingInfo;
+import com.epam.gym.model.Role;
+import com.epam.gym.service.AccountService;
 import com.epam.gym.service.TraineeService;
 import com.epam.gym.service.TrainerService;
 import com.epam.gym.service.TrainingService;
-import org.springframework.stereotype.Component;
+import com.epam.gym.service.TrainingTypeService;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.time.LocalDate;
 import java.util.List;
 import java.util.logging.Logger;
 
 @Component
 public class GymFacade {
     private static final Logger LOG = Logger.getLogger(GymFacade.class.getName());
-    private final TraineeService traineeService;
-    private final TrainerService trainerService;
-    private final TrainingService trainingService;
+    private final TraineeService trainees;
+    private final TrainerService trainers;
+    private final TrainingService trainings;
+    private final AccountService accounts;
+    private final TrainingTypeService trainingTypes;
 
-    public GymFacade(TraineeService traineeService, TrainerService trainerService,
-                     TrainingService trainingService) {
-        this.traineeService = traineeService;
-        this.trainerService = trainerService;
-        this.trainingService = trainingService;
+    @Autowired
+    public GymFacade(TraineeService trainees, TrainerService trainers, TrainingService trainings,
+                     AccountService accounts, TrainingTypeService trainingTypes) {
+        this.trainees = trainees;
+        this.trainers = trainers;
+        this.trainings = trainings;
+        this.accounts = accounts;
+        this.trainingTypes = trainingTypes;
     }
 
-    public Trainee createTrainee(Trainee trainee) {
-        var result = traineeService.create(trainee);
-        LOG.info("Trainee created: id=" + result.getUserId());
+    public GymFacade(TraineeService trainees, TrainerService trainers, TrainingService trainings, AccountService accounts) {
+        this(trainees, trainers, trainings, accounts, null);
+    }
+
+    public Credentials createTrainee(TraineeRegistrationRequest trainee) {
+        var result = ProfileMapper.credentials(trainees.create(ProfileMapper.trainee(trainee)));
+        logCommitted("Trainee registered");
         return result;
     }
 
-    public Trainee findTraineeById(Long id) {
-        return traineeService.findById(id);
-    }
-
-    public List<Trainee> findAllTrainees() {
-        return traineeService.findAll();
-    }
-
-    public Trainee updateTrainee(Trainee trainee) {
-        var result = traineeService.update(trainee);
-        LOG.info("Trainee updated: id=" + result.getUserId());
+    public Credentials createTrainer(TrainerRegistrationRequest trainer) {
+        var result = ProfileMapper.credentials(trainers.create(ProfileMapper.trainer(trainer)));
+        logCommitted("Trainer registered");
         return result;
     }
 
-    public void deleteTraineeById(Long id) {
-        traineeService.deleteById(id);
-        LOG.info("Trainee deleted: id=" + id);
+    public boolean matchesTrainee(Credentials credentials) {
+        return accounts.matches(credentials, Role.TRAINEE);
     }
 
-    public Trainer createTrainer(Trainer trainer) {
-        var result = trainerService.create(trainer);
-        LOG.info("Trainer created: id=" + result.getUserId());
+    public boolean matchesTrainer(Credentials credentials) {
+        return accounts.matches(credentials, Role.TRAINER);
+    }
+
+    public boolean matchesAny(Credentials credentials) {
+        return accounts.matchesAny(credentials);
+    }
+
+    public void changePassword(Credentials credentials, String newPassword) {
+        accounts.changePassword(credentials, newPassword);
+        logCommitted("Account password changed");
+    }
+
+    public List<TrainingTypeResponse> trainingTypes(Credentials credentials) {
+        if (trainingTypes == null) {
+            throw new IllegalStateException("Training type service is unavailable");
+        }
+        return trainingTypes.findAll().stream()
+                .map(type -> new TrainingTypeResponse(type.getName(), type.getId())).toList();
+    }
+
+    public TraineeProfileResponse findTraineeByUsername(Credentials credentials) {
+        return ProfileMapper.traineeProfile(trainees.traineeProfile(credentials));
+    }
+
+    public TrainerProfileResponse findTrainerByUsername(Credentials credentials) {
+        return ProfileMapper.trainerProfile(trainers.trainerProfile(credentials));
+    }
+
+    public void changeTraineePassword(Credentials credentials, String newPassword) {
+        accounts.changePassword(credentials, Role.TRAINEE, newPassword);
+        logCommitted("Trainee password changed");
+    }
+
+    public void changeTrainerPassword(Credentials credentials, String newPassword) {
+        accounts.changePassword(credentials, Role.TRAINER, newPassword);
+        logCommitted("Trainer password changed");
+    }
+
+    public TraineeProfileResponse updateTrainee(Credentials credentials, TraineeUpdateRequest update) {
+        var result = ProfileMapper.traineeProfile(trainees.updateTrainee(credentials, ProfileMapper.trainee(update)));
+        logCommitted("Trainee profile updated");
         return result;
     }
 
-    public Trainer findTrainerById(Long id) {
-        return trainerService.findById(id);
-    }
-
-    public List<Trainer> findAllTrainers() {
-        return trainerService.findAll();
-    }
-
-    public Trainer updateTrainer(Trainer trainer) {
-        var result = trainerService.update(trainer);
-        LOG.info("Trainer updated: id=" + result.getUserId());
+    public TrainerProfileResponse updateTrainer(Credentials credentials, TrainerUpdateRequest update) {
+        var result = ProfileMapper.trainerProfile(trainers.updateTrainer(credentials, ProfileMapper.trainer(update)));
+        logCommitted("Trainer profile updated");
         return result;
     }
 
-    public Training createTraining(Training training) {
-        var result = trainingService.create(training);
-        LOG.info("Training created: id=" + result.getId());
+    public void setTraineeActive(Credentials credentials, boolean active) {
+        accounts.changeActiveState(credentials.username(), active);
+        logCommitted("Trainee active state changed");
+    }
+
+    public void setTrainerActive(Credentials credentials, boolean active) {
+        accounts.changeActiveState(credentials.username(), active);
+        logCommitted("Trainer active state changed");
+    }
+
+    public void deleteTraineeByUsername(Credentials credentials) {
+        trainees.deleteTrainee(credentials);
+        logCommitted("Trainee deleted");
+    }
+
+    public List<TrainingResponse> findTraineeTrainings(Credentials credentials, LocalDate from, LocalDate to,
+                                                   String trainerName, String trainingType) {
+        return trainings.trainings(credentials, Role.TRAINEE, from, to, trainerName, trainingType).stream()
+                .map(view -> ProfileMapper.training(view, Role.TRAINEE)).toList();
+    }
+
+    public List<TrainingResponse> findTrainerTrainings(Credentials credentials, LocalDate from, LocalDate to,
+                                                   String traineeName) {
+        return trainings.trainings(credentials, Role.TRAINER, from, to, traineeName, null).stream()
+                .map(view -> ProfileMapper.training(view, Role.TRAINER)).toList();
+    }
+
+    public TrainingInfo addTraining(Credentials credentials, String traineeUsername, String trainerUsername,
+                                String name, LocalDate date, String type, int durationMinutes) {
+        var result = trainings.addTrainingView(credentials, traineeUsername, trainerUsername,
+                name, date, type, durationMinutes);
+        logCommitted("Training added");
         return result;
     }
 
-    public Training findTrainingById(Long id) {
-        return trainingService.findById(id);
+    public List<TrainerSummaryResponse> findUnassignedTrainers(Credentials credentials) {
+        return trainees.unassignedTrainers(credentials).stream().map(ProfileMapper::trainer).toList();
     }
 
-    public List<Training> findAllTrainings() {
-        return trainingService.findAll();
+    public List<TrainerSummaryResponse> replaceTraineeTrainers(Credentials credentials, List<String> trainerUsernames) {
+        var result = trainees.replaceTrainers(credentials, trainerUsernames).stream()
+                .map(ProfileMapper::trainer).toList();
+        logCommitted("Trainee trainer assignments updated");
+        return result;
+    }
+
+    private static void logCommitted(String message) {
+        String event = withTransactionId(message);
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            LOG.info(event);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                LOG.info(event);
+            }
+        });
+    }
+
+    private static String withTransactionId(String message) {
+        String transactionId = RequestTransactionContext.get();
+        return transactionId == null ? message : message + " transactionId=" + transactionId;
     }
 }

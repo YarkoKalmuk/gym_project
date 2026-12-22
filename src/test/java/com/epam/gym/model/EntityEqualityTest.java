@@ -1,5 +1,10 @@
 package com.epam.gym.model;
 
+import com.epam.gym.entity.Trainee;
+import com.epam.gym.entity.Trainer;
+import com.epam.gym.entity.Training;
+import com.epam.gym.entity.TrainingType;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;

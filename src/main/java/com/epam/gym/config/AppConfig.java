@@ -1,22 +1,34 @@
 package com.epam.gym.config;
 
-import com.epam.gym.model.Trainee;
-import com.epam.gym.model.Trainer;
-import com.epam.gym.model.Training;
-import com.epam.gym.storage.StorageInitializer;
+import com.zaxxer.hikari.HikariDataSource;
+import jakarta.persistence.EntityManagerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.PropertySource;
-import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
+import org.springframework.context.annotation.PropertySource;
+import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.DataSourceInitializer;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 
-import java.util.HashMap;
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Map;
+import java.util.UUID;
 
-@PropertySource("${gym.config:classpath:application.properties}")
 @Configuration
-@ComponentScan("com.epam.gym")
+@EnableTransactionManagement
+@PropertySource("${gym.config:classpath:application.properties}")
+@ComponentScan({"com.epam.gym.repository", "com.epam.gym.service", "com.epam.gym.facade"})
 public class AppConfig {
 
     @Bean
@@ -24,23 +36,63 @@ public class AppConfig {
         return new PropertySourcesPlaceholderConfigurer();
     }
 
-    @Bean
-    public static StorageInitializer storageInitializer(@Value("${storage.data.path}") String path) {
-        return new StorageInitializer(path);
+    @Bean(destroyMethod = "close")
+    DataSource dataSource(@Value("${gym.db.url}") String url,
+                          @Value("${gym.db.username:sa}") String username,
+                          @Value("${gym.db.password:}") String password) {
+        var dataSource = new HikariDataSource();
+        dataSource.setJdbcUrl(url.replace("{uuid}", UUID.randomUUID().toString()));
+        dataSource.setUsername(username);
+        dataSource.setPassword(password);
+        return dataSource;
     }
 
     @Bean
-    public Map<Long, Trainee> traineeStorage() {
-        return new HashMap<>();
+    DataSourceInitializer databaseInitializer(DataSource dataSource) {
+        var initializer = new DataSourceInitializer();
+        initializer.setDataSource(dataSource);
+        initializer.setDatabasePopulator(connection -> {
+            rejectLegacySchema(connection);
+            new ResourceDatabasePopulator(new ClassPathResource("db/V1__gym_schema.sql")).populate(connection);
+        });
+        return initializer;
+    }
+
+    private static void rejectLegacySchema(Connection connection) throws SQLException {
+        for (String table : new String[] {"TRAINEE", "TRAINER"}) {
+            try (var columns = connection.getMetaData().getColumns(
+                    null, connection.getSchema(), table, "USER_ID")) {
+                if (columns.next()) {
+                    throw new SQLException("Legacy gym schema detected; back up the database and run "
+                            + "db/migrate_to_joined_inheritance.sql before starting the application");
+                }
+            }
+        }
     }
 
     @Bean
-    public Map<Long, Trainer> trainerStorage() {
-        return new HashMap<>();
+    @DependsOn("databaseInitializer")
+    LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
+        DatabaseLogging.restrictJdbcDiagnostics();
+        var factory = new LocalContainerEntityManagerFactoryBean();
+        factory.setDataSource(dataSource);
+        factory.setPackagesToScan("com.epam.gym.entity");
+        factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        factory.setJpaPropertyMap(Map.of(
+                "hibernate.hbm2ddl.auto", "validate",
+                "hibernate.jdbc.batch_size", 25,
+                "hibernate.order_inserts", true,
+                "hibernate.order_updates", true));
+        return factory;
     }
 
     @Bean
-    public Map<Long, Training> trainingStorage() {
-        return new HashMap<>();
+    JpaTransactionManager transactionManager(EntityManagerFactory factory) {
+        return new JpaTransactionManager(factory);
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8();
     }
 }
