@@ -28,7 +28,7 @@ import java.util.UUID;
 @Configuration
 @EnableTransactionManagement
 @PropertySource("${gym.config:classpath:application.properties}")
-@ComponentScan({"com.epam.gym.repository", "com.epam.gym.service", "com.epam.gym.facade"})
+@ComponentScan({"com.epam.gym.repository", "com.epam.gym.service", "com.epam.gym.facade", "com.epam.gym.metrics"})
 public class AppConfig {
 
     @Bean

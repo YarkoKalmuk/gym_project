@@ -3,6 +3,7 @@ package com.epam.gym.web.controller;
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.dto.ChangePasswordRequest;
+import com.epam.gym.metrics.GymMetrics;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -11,6 +12,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,9 +30,16 @@ import org.springframework.web.bind.annotation.RestController;
 })
 public class AuthController {
     private final GymFacade gym;
+    private final GymMetrics metrics;
+
+    @Autowired
+    public AuthController(GymFacade gym, GymMetrics metrics) {
+        this.gym = gym;
+        this.metrics = metrics;
+    }
 
     public AuthController(GymFacade gym) {
-        this.gym = gym;
+        this(gym, new GymMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
     }
 
     @GetMapping
@@ -38,6 +47,7 @@ public class AuthController {
     public ResponseEntity<Void> login(
             @CurrentCredentials Credentials credentials) {
         RestCredentials.requireAny(credentials, gym);
+        metrics.authenticationSucceeded();
         return ResponseEntity.ok().build();
     }
 

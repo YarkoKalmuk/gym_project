@@ -1,8 +1,9 @@
 # Gym Project
 
-A Java 21 and Spring Core module for managing gym trainees, trainers, and training
-sessions. `GymFacade` is the application entry point. Services handle business
-logic, and Hibernate-backed repositories persist JPA entities in H2. Trainees
+A Java 21 and Spring Boot module for managing gym trainees, trainers, and training
+sessions. `GymApplication` starts the Spring Boot application; `GymFacade` is
+the application API. Services handle business logic, and Hibernate-backed
+repositories persist JPA entities in H2. Trainees
 and trainers share a many-to-many relationship through the assignment table.
 
 Project conventions and the technology stack are documented in [AGENTS.md](AGENTS.md).
@@ -13,18 +14,40 @@ Use JDK 21 and Maven 3.9 or later.
 
 ```bash
 mvn clean verify
-mvn compile exec:java
+mvn spring-boot:run
 ```
 
-You can also run `com.epam.gym.GymApplication.main` in IntelliJ. The entry point
-starts Spring, initializes and validates the database schema, and closes the
-context. The default H2 database lives at `./data/gym` relative to the working
-directory. Application changes persist across restarts.
+You can also start `com.epam.gym.GymApplication.main` in IntelliJ. The default
+`local` profile uses an in-memory H2 database. The REST API is available on port
+`8080`.
 
-To start the REST server, run `com.epam.gym.RestApplication.main` in IntelliJ.
-It serves the API on port `8080` by default; set `server.port` in the configured
-properties file to change the port. The REST application uses an embedded
-Tomcat server and the same persistent database configuration.
+Choose another environment with `--spring.profiles.active=dev`, `stg`, or `prod`.
+Each profile has its own database URL and port defaults:
+
+| Profile | Default database | Port |
+| --- | --- | --- |
+| `local` | In-memory H2 | `8080` |
+| `dev` | `./data/gym-dev` | `8081` |
+| `stg` | `./data/gym-stg` | `8082` |
+| `prod` | `./data/gym-prod` | `8080` |
+
+Set `GYM_DB_URL`, `GYM_DB_USERNAME`, `GYM_DB_PASSWORD`, and `SERVER_PORT` to
+override those defaults. Shared settings such as Actuator exposure are in
+`application.properties`; profile-specific database and port settings are in
+`application-<profile>.properties`.
+
+Actuator health checks are available at `/actuator/health`; Prometheus metrics
+are exposed at `/actuator/prometheus`. The custom `database` health indicator
+checks JDBC connectivity, and `trainingCatalog` checks that the training type
+catalog can be read and is populated. Custom counters are
+`gym.authentication.success` and `gym.profiles.registered` (tagged by role).
+They appear in Prometheus format as `gym_authentication_success_total` and
+`gym_profiles_registered_total`. Counters appear after their event occurs.
+For example, register a profile and log in, then run:
+
+```bash
+curl -s http://localhost:8080/actuator/prometheus | grep '^gym_'
+```
 
 ## REST API
 
@@ -75,14 +98,15 @@ Swagger `@Operation` summaries and shared error response documentation.
 
 ## Database configuration
 
-Set `gym.config` to load an external properties file.
+The legacy `gym.config` property can point `AppConfig` at an external properties
+file. For example:
 
 ```bash
-mvn -Dgym.config=file:/absolute/path/application.properties compile exec:java
+mvn spring-boot:run -Dspring-boot.run.arguments=--gym.config=file:/absolute/path/application.properties
 ```
 
 ```properties
-gym.db.url=jdbc:h2:file:./data/gym
+gym.db.url=jdbc:h2:file:./data/gym-dev
 gym.db.username=sa
 gym.db.password=
 ```
@@ -102,19 +126,20 @@ Databases created before joined inheritance must be migrated before startup.
 Stop the application and **back up the entire database first**. H2 commits DDL
 automatically, so if migration fails, restore the backup before retrying.
 After running a Maven build to download the H2 dependency, run this once for the
-default database (replace the URL and credentials if using external settings):
+database being migrated (replace the URL and credentials to match that database):
 
 ```bash
 java -cp "$HOME/.m2/repository/com/h2database/h2/2.3.232/h2-2.3.232.jar" \
-  org.h2.tools.RunScript -url 'jdbc:h2:file:./data/gym' -user sa \
+  org.h2.tools.RunScript -url 'jdbc:h2:file:./data/gym-dev' -user sa \
   -script src/main/resources/db/migrate_to_joined_inheritance.sql
 ```
 
-The migration preserves accounts, assignments, and trainings, but profile IDs
-change to their corresponding user IDs. Any external references to the old
-profile IDs must be updated separately. It rejects databases where a user has
-both roles or has no profile; resolve those records before migrating. For a
-fresh database, no migration is needed.
+This example uses the `dev` profile's `./data/gym-dev` database. The migration
+preserves accounts, assignments, and trainings, but profile IDs change to their
+corresponding user IDs. Any external references to the old profile IDs must be
+updated separately. It rejects databases where a user has both roles or has no
+profile; resolve those records before migrating. For a fresh database, no
+migration is needed.
 
 ## Facade operations
 

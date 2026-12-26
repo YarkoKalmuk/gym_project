@@ -10,6 +10,7 @@ import com.epam.gym.model.dto.TraineeUpdateRequest;
 import com.epam.gym.model.dto.TrainerListUpdateRequest;
 import com.epam.gym.model.dto.TrainerSummaryResponse;
 import com.epam.gym.model.dto.TrainingResponse;
+import com.epam.gym.metrics.GymMetrics;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -20,6 +21,7 @@ import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -46,9 +48,16 @@ import java.util.List;
 })
 public class TraineeController {
     private final GymFacade gym;
+    private final GymMetrics metrics;
+
+    @Autowired
+    public TraineeController(GymFacade gym, GymMetrics metrics) {
+        this.gym = gym;
+        this.metrics = metrics;
+    }
 
     public TraineeController(GymFacade gym) {
-        this.gym = gym;
+        this(gym, new GymMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
     }
 
     @PostMapping
@@ -56,6 +65,7 @@ public class TraineeController {
     public ResponseEntity<Credentials> register(
             @Valid @RequestBody TraineeRegistrationRequest request) {
         var created = gym.createTrainee(request);
+        metrics.profileRegistered("trainee");
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 

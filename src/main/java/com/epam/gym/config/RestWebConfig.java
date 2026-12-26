@@ -1,18 +1,20 @@
 package com.epam.gym.config;
 
 import com.epam.gym.web.controller.CredentialsArgumentResolver;
+import com.epam.gym.web.RequestTransactionFilter;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.validation.Validator;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
-import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 
 import java.util.List;
@@ -21,6 +23,15 @@ import java.util.List;
 @EnableWebMvc
 @ComponentScan("com.epam.gym.web")
 public class RestWebConfig implements WebMvcConfigurer {
+
+    @Bean
+    public FilterRegistrationBean<RequestTransactionFilter> requestTransactionFilter() {
+        var registration = new FilterRegistrationBean<RequestTransactionFilter>();
+        registration.setFilter(new RequestTransactionFilter());
+        registration.addUrlPatterns("/*");
+        registration.setOrder(1);
+        return registration;
+    }
 
     @Bean
     public LocalValidatorFactoryBean validator() {
