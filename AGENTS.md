@@ -39,3 +39,5 @@ business operations.
   unit tests and cover H2 mappings and transaction behavior with `*IT` tests.
 - Run `mvn clean verify` with JDK 21. The build requires at least 80% production
   line coverage from unit tests.
+- Commits must be authored by the repository owner only. AI agents must not
+  add `Co-authored-by` trailers or otherwise appear as contributors.

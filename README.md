@@ -37,9 +37,9 @@ override those defaults. Shared settings such as Actuator exposure are in
 `application-<profile>.properties`.
 
 Actuator health checks are available at `/actuator/health`; Prometheus metrics
-are exposed at `/actuator/prometheus`. The custom `database` health indicator
-checks JDBC connectivity, and `trainingCatalog` checks that the training type
-catalog can be read and is populated. Custom counters are
+are exposed at `/actuator/prometheus`. Spring Boot's built-in `db` health
+indicator checks JDBC connectivity, and the custom `metrics` indicator checks that the Prometheus
+registry is wired and can produce a scrape. Custom counters are
 `gym.authentication.success` and `gym.profiles.registered` (tagged by role).
 They appear in Prometheus format as `gym_authentication_success_total` and
 `gym_profiles_registered_total`. Counters appear after their event occurs.
