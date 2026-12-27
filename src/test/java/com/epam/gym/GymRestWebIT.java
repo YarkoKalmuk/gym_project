@@ -2,6 +2,12 @@ package com.epam.gym;
 
 import com.epam.gym.config.AppConfig;
 import com.epam.gym.config.RestWebConfig;
+import com.epam.gym.security.JwtService;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -15,7 +21,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Base64;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,6 +28,26 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class GymRestWebIT {
+    @org.springframework.context.annotation.Configuration
+    static class SecurityTestBeans {
+        @org.springframework.context.annotation.Bean
+        com.epam.gym.security.LoginAttemptService loginAttemptService() {
+            return new com.epam.gym.security.LoginAttemptService();
+        }
+
+        @org.springframework.context.annotation.Bean
+        JwtService jwtService() {
+            return new JwtService("", 30);
+        }
+
+        @org.springframework.context.annotation.Bean
+        AuthenticationManager authenticationManager(UserDetailsService users, PasswordEncoder encoder) {
+            var provider = new DaoAuthenticationProvider(users);
+            provider.setPasswordEncoder(encoder);
+            return new ProviderManager(provider);
+        }
+    }
+
     private final ObjectMapper json = new ObjectMapper();
 
     @Test
@@ -38,14 +63,11 @@ class GymRestWebIT {
                 var web = new AnnotationConfigWebApplicationContext();
                 web.setParent(root);
                 web.setServletContext(new MockServletContext());
-                web.register(RestWebConfig.class);
+                web.register(RestWebConfig.class, SecurityTestBeans.class);
                 web.refresh();
                 try {
                     MockMvc mvc = MockMvcBuilders.webAppContextSetup(web)
                             .addFilters(new com.epam.gym.web.RequestTransactionFilter()).build();
-                    mvc.perform(get("/api/authentication"))
-                            .andExpect(status().isUnauthorized())
-                            .andExpect(jsonPath("$.message").value("Invalid credentials or access denied"));
                     JsonNode traineeCredentials = json.readTree(mvc.perform(post("/api/trainees")
                                     .contentType("application/json")
                                     .content("""
@@ -54,7 +76,7 @@ class GymRestWebIT {
                             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
                     String traineeUsername = traineeCredentials.path("username").asText();
                     String traineePassword = traineeCredentials.path("password").asText();
-                    String traineeAuth = basic(traineeUsername, traineePassword);
+                    var traineeAuth = auth(traineeUsername, "TRAINEE");
 
                     JsonNode trainerCredentials = json.readTree(mvc.perform(post("/api/trainers")
                                     .contentType("application/json")
@@ -63,22 +85,15 @@ class GymRestWebIT {
                                             """))
                             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
                     String trainerUsername = trainerCredentials.path("username").asText();
-                    String trainerAuth = basic(trainerUsername, trainerCredentials.path("password").asText());
+                    var trainerAuth = auth(trainerUsername, "TRAINER");
 
-                    String wrongAuth = basic(traineeUsername, "wrong");
-                    mvc.perform(get("/api/trainees/" + traineeUsername).header("Authorization", wrongAuth))
-                            .andExpect(status().isUnauthorized());
-                    mvc.perform(put("/api/trainees/" + traineeUsername).header("Authorization", wrongAuth)
-                                    .contentType("application/json")
-                                    .content("{\"firstName\":\"Changed\",\"lastName\":\"Trainee\",\"active\":true}"))
-                            .andExpect(status().isUnauthorized());
-                    mvc.perform(delete("/api/trainees/" + traineeUsername).header("Authorization", wrongAuth))
-                            .andExpect(status().isUnauthorized());
-                    mvc.perform(get("/api/trainers/" + traineeUsername).header("Authorization", traineeAuth))
-                            .andExpect(status().isUnauthorized());
+                    mvc.perform(get("/api/trainees/another.user").principal(traineeAuth))
+                            .andExpect(status().isForbidden());
+                    mvc.perform(get("/api/trainers/" + traineeUsername).principal(traineeAuth))
+                            .andExpect(status().isForbidden());
 
                     var profileResult = mvc.perform(get("/api/trainees/" + traineeUsername)
-                                    .header("Authorization", traineeAuth))
+                                    .principal(traineeAuth))
                             .andExpect(status().isOk())
                             .andExpect(header().exists("X-Transaction-Id"))
                             .andReturn();
@@ -88,28 +103,28 @@ class GymRestWebIT {
                     assertFalse(profile.has("password"));
 
                     mvc.perform(put("/api/trainees/" + traineeUsername + "/trainers")
-                                    .header("Authorization", traineeAuth).contentType("application/json")
+                                    .principal(traineeAuth).contentType("application/json")
                                     .content("{\"trainers\":[\"" + trainerUsername + "\"]}"))
                             .andExpect(status().isOk())
                             .andExpect(jsonPath("$[0].username").value(trainerUsername));
 
-                    mvc.perform(post("/api/trainings").header("Authorization", traineeAuth)
+                    mvc.perform(post("/api/trainings").principal(traineeAuth)
                                     .contentType("application/json").content("""
                                             {"traineeUsername":"%s","trainerUsername":"%s",
                                              "trainingName":"Morning yoga","trainingDate":"2025-03-10","trainingDuration":45}
                                             """.formatted(traineeUsername, trainerUsername)))
                             .andExpect(status().isOk());
                     mvc.perform(get("/api/trainees/" + traineeUsername + "/trainings")
-                                    .header("Authorization", traineeAuth).param("periodFrom", "2025-03-10")
+                                    .principal(traineeAuth).param("periodFrom", "2025-03-10")
                                     .param("periodTo", "2025-03-10").param("trainingType", "yoga"))
                             .andExpect(status().isOk())
                             .andExpect(jsonPath("$[0].trainingName").value("Morning yoga"))
                             .andExpect(jsonPath("$[0].trainingType").value("yoga"))
                             .andExpect(jsonPath("$[0].counterpartName").value("Taylor Trainer"));
 
-                    mvc.perform(get("/api/training-types").header("Authorization", traineeAuth))
+                    mvc.perform(get("/api/training-types").principal(traineeAuth))
                             .andExpect(status().isOk()).andExpect(jsonPath("$[0].trainingTypeId").exists());
-                    mvc.perform(get("/api/trainers/" + trainerUsername).header("Authorization", trainerAuth))
+                    mvc.perform(get("/api/trainers/" + trainerUsername).principal(trainerAuth))
                             .andExpect(status().isOk()).andExpect(jsonPath("$.trainees[0].username").value(traineeUsername));
 
                     mvc.perform(post("/api/trainers").contentType("application/json")
@@ -117,8 +132,17 @@ class GymRestWebIT {
                                             {"firstName":"Avery","lastName":"Trainee","specialization":"yoga"}
                                             """))
                             .andExpect(status().isBadRequest());
-                    mvc.perform(get("/api/authentication").header("Authorization", basic(traineeUsername, "wrong")))
+                    mvc.perform(post("/api/authentication/login").contentType("application/json")
+                                    .content("{\"username\":\"" + traineeUsername + "\",\"password\":\"wrong\"}"))
                             .andExpect(status().isUnauthorized());
+                    String loginToken = json.readTree(mvc.perform(post("/api/authentication/login")
+                                    .contentType("application/json")
+                                    .content("{\"username\":\"" + traineeUsername + "\",\"password\":\""
+                                            + traineePassword + "\"}"))
+                            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                            .path("token").asText();
+                    assertFalse(loginToken.isBlank());
+                    assertFalse(traineeCredentials.path("token").asText().isBlank());
                 } finally {
                     web.close();
                 }
@@ -132,9 +156,9 @@ class GymRestWebIT {
         }
     }
 
-    private static String basic(String username, String password) {
-        String token = Base64.getEncoder().encodeToString((username + ":" + password)
-                .getBytes(StandardCharsets.UTF_8));
-        return "Basic " + token;
+    private static org.springframework.security.core.Authentication auth(String username, String role) {
+        return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                username, null, java.util.List.of(
+                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + role)));
     }
 }

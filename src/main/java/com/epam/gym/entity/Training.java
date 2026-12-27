@@ -68,7 +68,6 @@ public class Training {
 
     @Override
     public int hashCode() {
-        // IDs are assigned after construction, so the hash must stay stable.
         return getClass().hashCode();
     }
 }

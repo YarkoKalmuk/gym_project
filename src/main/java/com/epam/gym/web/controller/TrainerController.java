@@ -1,8 +1,11 @@
 package com.epam.gym.web.controller;
 
 import com.epam.gym.facade.GymFacade;
+import com.epam.gym.model.dto.RegistrationResponse;
+import com.epam.gym.security.JwtService;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.Role;
+import org.springframework.security.core.Authentication;
 import com.epam.gym.model.dto.ActiveStateRequest;
 import com.epam.gym.model.dto.TraineeSummaryResponse;
 import com.epam.gym.model.dto.TrainerProfileResponse;
@@ -15,6 +18,8 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -37,6 +42,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/trainers")
 @Tag(name = "Trainers")
+@SecurityRequirement(name = "bearerAuth")
 @ApiResponses({
         @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class))),
         @ApiResponse(responseCode = "401", description = "Authentication failed", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class))),
@@ -47,64 +53,70 @@ import java.util.List;
 public class TrainerController {
     private final GymFacade gym;
     private final GymMetrics metrics;
+    private final JwtService jwtService;
 
     @Autowired
-    public TrainerController(GymFacade gym, GymMetrics metrics) {
+    public TrainerController(GymFacade gym, GymMetrics metrics, JwtService jwtService) {
         this.gym = gym;
         this.metrics = metrics;
+        this.jwtService = jwtService;
     }
 
     public TrainerController(GymFacade gym) {
-        this(gym, new GymMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
+        this(gym, new GymMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()),
+                new JwtService("", 30));
     }
 
     @PostMapping
-    @Operation(summary = "Register a trainer", description = "Creates a trainer account and returns its generated credentials.")
-    public ResponseEntity<Credentials> register(
+    @SecurityRequirements
+    @Operation(summary = "Register a trainer", description = "Creates a trainer account and returns its generated credentials and a bearer token.")
+    public ResponseEntity<RegistrationResponse> register(
             @Valid @RequestBody TrainerRegistrationRequest request) {
         var created = gym.createTrainer(request);
         metrics.profileRegistered("trainer");
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        var response = new RegistrationResponse(created.username(), created.password(),
+                jwtService.issue(created.username(), Role.TRAINER));
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping("/{username}")
     @Operation(summary = "Get the authenticated trainer profile")
     public TrainerProfileResponse profile(
-            @CurrentCredentials Credentials credentials,
+            Authentication authentication,
             @PathVariable("username") String username) {
-        RestCredentials.requireRole(credentials, username, Role.TRAINER, gym);
+        Credentials credentials = RestCredentials.requireRole(authentication, username, Role.TRAINER);
         return gym.findTrainerByUsername(credentials);
     }
 
     @PutMapping("/{username}")
     @Operation(summary = "Update the authenticated trainer profile")
     public TrainerProfileResponse update(
-            @CurrentCredentials Credentials credentials,
+            Authentication authentication,
             @PathVariable("username") String username,
             @Valid @RequestBody TrainerUpdateRequest request) {
-        RestCredentials.requireRole(credentials, username, Role.TRAINER, gym);
+        Credentials credentials = RestCredentials.requireRole(authentication, username, Role.TRAINER);
         return gym.updateTrainer(credentials, request);
     }
 
     @GetMapping("/{username}/trainings")
     @Operation(summary = "List trainer trainings with optional filters")
     public List<TrainingResponse> trainings(
-            @CurrentCredentials Credentials credentials,
+            Authentication authentication,
             @PathVariable("username") String username,
             @RequestParam(name = "periodFrom", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodFrom,
             @RequestParam(name = "periodTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodTo,
             @RequestParam(name = "traineeName", required = false) String traineeName) {
-        RestCredentials.requireRole(credentials, username, Role.TRAINER, gym);
+        Credentials credentials = RestCredentials.requireRole(authentication, username, Role.TRAINER);
         return gym.findTrainerTrainings(credentials, periodFrom, periodTo, traineeName);
     }
 
     @PatchMapping("/{username}/active")
     @Operation(summary = "Change the trainer active state")
     public ResponseEntity<Void> setActive(
-            @CurrentCredentials Credentials credentials,
+            Authentication authentication,
             @PathVariable("username") String username,
             @Valid @RequestBody ActiveStateRequest request) {
-        RestCredentials.requireRole(credentials, username, Role.TRAINER, gym);
+        Credentials credentials = RestCredentials.requireRole(authentication, username, Role.TRAINER);
         gym.setTrainerActive(credentials, request.active());
         return ResponseEntity.ok().build();
     }

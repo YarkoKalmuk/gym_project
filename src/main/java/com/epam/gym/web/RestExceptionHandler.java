@@ -8,6 +8,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.LockedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -29,6 +32,22 @@ public class RestExceptionHandler {
     public ResponseEntity<ErrorResponse> authenticationFailure(SecurityException exception,
                                                                HttpServletRequest request) {
         return error(HttpStatus.UNAUTHORIZED, "Invalid credentials or access denied", request);
+    }
+
+    @ExceptionHandler(LockedException.class)
+    public ResponseEntity<ErrorResponse> loginBlocked(LockedException exception, HttpServletRequest request) {
+        return error(HttpStatus.TOO_MANY_REQUESTS, "Too many failed logins. Try again in 5 minutes", request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> springAuthenticationFailure(AuthenticationException exception,
+                                                                     HttpServletRequest request) {
+        return error(HttpStatus.UNAUTHORIZED, "Invalid credentials or access denied", request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> accessDenied(AccessDeniedException exception, HttpServletRequest request) {
+        return error(HttpStatus.FORBIDDEN, "Access denied", request);
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)

@@ -12,7 +12,8 @@ business operations.
   declarative transactions
 - Jakarta Persistence with Hibernate ORM 6.6 and H2
 - Spring Boot Actuator with Micrometer Prometheus metrics
-- Spring Security Crypto for PBKDF2 password hashing and Java Util Logging
+- Spring Security (stateless, JWT bearer tokens through the OAuth2 resource server
+  support) with PBKDF2 password hashing, and Java Util Logging
 - Lombok for simple accessors, JUnit 5 and Mockito for tests, and JaCoCo for coverage
 
 ## Conventions
@@ -30,9 +31,12 @@ business operations.
 - Keep REST-specific configuration in `RestWebConfig`. Keep custom health
   indicators in `com.epam.gym.health` and custom Micrometer counters in
   `com.epam.gym.metrics`.
-- Require matching trainee or trainer credentials for REST operations, except
-  trainee and trainer registration. Do not include credentials or personal data
-  in logs or metrics.
+- Keep security rules in `SecurityConfig` and token, lockout, and logout code in
+  `com.epam.gym.security`. All REST operations need a JWT bearer token except
+  trainee and trainer registration and login; controllers use the authenticated
+  user and role (`RestCredentials`) and never re-read passwords. Keep the JWT
+  secret in `GYM_JWT_SECRET`, and CORS settings under `gym.cors.*`. Do not
+  include credentials or personal data in logs or metrics.
 - Bind all user-provided query values as parameters. Store only password hashes
   and keep credentials and personal data out of logs.
 - Keep the legacy CSV loader under `src/test`. Mock repositories in service

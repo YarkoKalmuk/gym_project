@@ -2,6 +2,7 @@ package com.epam.gym.repository.impl;
 
 import com.epam.gym.repository.UserAccountRepository;
 import com.epam.gym.model.Role;
+import com.epam.gym.model.UserAccount;
 
 import com.epam.gym.entity.User;
 
@@ -33,6 +34,23 @@ public class JpaUserAccountRepository implements UserAccountRepository {
                         String.class)
                 .setParameter("username", username)
                 .getResultList().stream().findFirst();
+    }
+
+    @Override
+    public Optional<UserAccount> findAccount(String username) {
+        for (Role role : Role.values()) {
+            String entity = role == Role.TRAINEE ? "Trainee" : "Trainer";
+            var account = entityManager.createQuery(
+                            "select p.username, p.passwordHash, p.active from " + entity
+                                    + " p where p.username = :username", Object[].class)
+                    .setParameter("username", username)
+                    .getResultList().stream().findFirst();
+            if (account.isPresent()) {
+                Object[] row = account.get();
+                return Optional.of(new UserAccount((String) row[0], (String) row[1], role, (Boolean) row[2]));
+            }
+        }
+        return Optional.empty();
     }
 
     @Override

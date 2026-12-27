@@ -78,4 +78,24 @@ class UserAccountRepositoryTest {
         verify(manager, times(2)).refresh(account, LockModeType.PESSIMISTIC_WRITE);
         verify(query, times(2)).setParameter("username", "name");
     }
+
+    @Test
+    void findsAccountInTraineeThenTrainerTableOrReturnsEmpty() {
+        var traineeQuery = query(List.<Object[]>of());
+        var trainerQuery = query(List.<Object[]>of(new Object[] {"coach", "hash", true}));
+        when(manager.createQuery(contains("from Trainee"), eq(Object[].class))).thenReturn(traineeQuery);
+        when(manager.createQuery(contains("from Trainer"), eq(Object[].class))).thenReturn(trainerQuery);
+
+        assertEquals(new com.epam.gym.model.UserAccount("coach", "hash", TRAINER, true),
+                dao.findAccount("coach").orElseThrow());
+        verify(traineeQuery).setParameter("username", "coach");
+        verify(trainerQuery).setParameter("username", "coach");
+
+        when(trainerQuery.getResultList()).thenReturn(List.of());
+        assertTrue(dao.findAccount("coach").isEmpty());
+
+        when(traineeQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[] {"kim", "h2", false}));
+        assertEquals(new com.epam.gym.model.UserAccount("kim", "h2", TRAINEE, false),
+                dao.findAccount("kim").orElseThrow());
+    }
 }

@@ -2,6 +2,7 @@ package com.epam.gym.web.controller;
 
 import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
+import org.springframework.security.core.Authentication;
 import com.epam.gym.model.dto.TrainingCreateRequest;
 import com.epam.gym.model.dto.TrainingTypeResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +25,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api")
 @Tag(name = "Training")
+@SecurityRequirement(name = "bearerAuth")
 @ApiResponses({
         @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class))),
         @ApiResponse(responseCode = "401", description = "Authentication failed", content = @Content(schema = @Schema(implementation = com.epam.gym.model.dto.ErrorResponse.class))),
@@ -40,10 +43,10 @@ public class TrainingController {
     @PostMapping("/trainings")
     @Operation(summary = "Add a training for the authenticated participant")
     public ResponseEntity<Void> addTraining(
-            @CurrentCredentials Credentials credentials,
+            Authentication authentication,
             @Valid @RequestBody TrainingCreateRequest request) {
-        RestCredentials.requireParticipant(credentials, request.traineeUsername(),
-                request.trainerUsername(), gym);
+        Credentials credentials = RestCredentials.requireParticipant(authentication,
+                request.traineeUsername(), request.trainerUsername());
         gym.addTraining(credentials, request.traineeUsername(),
                 request.trainerUsername(), request.trainingName(), request.trainingDate(), null,
                 request.trainingDuration());
@@ -52,9 +55,7 @@ public class TrainingController {
 
     @GetMapping("/training-types")
     @Operation(summary = "List the fixed training type catalog")
-    public List<TrainingTypeResponse> trainingTypes(
-            @CurrentCredentials Credentials credentials) {
-        RestCredentials.requireAny(credentials, gym);
-        return gym.trainingTypes(credentials);
+    public List<TrainingTypeResponse> trainingTypes(Authentication authentication) {
+        return gym.trainingTypes(RestCredentials.caller(authentication));
     }
 }

@@ -51,13 +51,16 @@ curl -s http://localhost:8080/actuator/prometheus | grep '^gym_'
 
 ## REST API
 
-The base URL is `http://localhost:8080/api`. Registration is unauthenticated;
-all other operations require HTTP Basic credentials. Use the generated
-username and password from registration for subsequent calls. Dates use ISO
+The base URL is `http://localhost:8080/api`. Registration and login are
+unauthenticated; all other operations require a JWT bearer token in the
+`Authorization: Bearer <token>` header. Registration returns the generated
+`username` and `password` plus a `token`; `POST /authentication/login` returns a
+new `token` for a username and password. Tokens last 30 minutes. A trainee or
+trainer can only act on their own account (other users get `403`). Dates use ISO
 `yyyy-MM-dd` format. Each response includes an `X-Transaction-Id` header; the
 same ID appears in the request and committed-write logs.
 
-Register a trainee and authenticate with the returned credentials:
+Register a trainee, log in, call a protected route, and log out:
 
 ```bash
 curl -X POST http://localhost:8080/api/trainees \
@@ -66,15 +69,37 @@ curl -X POST http://localhost:8080/api/trainees \
 
 USERNAME='<username from the registration response>'
 PASSWORD='<password from the registration response>'
-curl -u "$USERNAME:$PASSWORD" "http://localhost:8080/api/trainees/$USERNAME"
+TOKEN=$(curl -s -X POST http://localhost:8080/api/authentication/login \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$USERNAME\",\"password\":\"$PASSWORD\"}" | jq -r .token)
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8080/api/trainees/$USERNAME"
+curl -X POST -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/authentication/logout
 ```
+
+Security behaviour:
+
+- Passwords are stored only as salted PBKDF2 hashes (`users.password_hash`); the
+  encoder adds a new random salt to every password.
+- After 3 failed logins a username is blocked for 5 minutes and login returns
+  `429`. A successful login resets the count.
+- `POST /authentication/logout` revokes the token, so it is rejected with `401`
+  until it would have expired. Lockouts and revoked tokens are kept in memory and
+  reset when the application restarts.
+- Changing the password (`PUT /authentication/password`) needs `oldPassword` and
+  `newPassword` in the body.
+- CORS allows `http://localhost:3000` by default. Configure it with
+  `gym.cors.allowed-origins`, `gym.cors.allowed-methods`,
+  `gym.cors.allowed-headers` and `gym.cors.max-age-seconds`.
+- Set `GYM_JWT_SECRET` (at least 32 characters) so tokens survive restarts and work across instances; when
+  it is empty a random key is generated at startup. `GYM_JWT_EXPIRATION_MINUTES`
+  changes the token lifetime.
 
 The REST routes are:
 
 | Operation | Route |
 | --- | --- |
 | Register trainee / trainer | `POST /trainees` / `POST /trainers` |
-| Login / change password | `GET /authentication` / `PUT /authentication/password` |
+| Login / logout / change password | `POST /authentication/login` / `POST /authentication/logout` / `PUT /authentication/password` |
 | Get or update trainee | `GET` or `PUT /trainees/{username}` |
 | Delete trainee | `DELETE /trainees/{username}` |
 | Get or update trainer | `GET` or `PUT /trainers/{username}` |

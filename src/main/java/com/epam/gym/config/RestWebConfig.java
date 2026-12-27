@@ -1,12 +1,13 @@
 package com.epam.gym.config;
 
-import com.epam.gym.web.controller.CredentialsArgumentResolver;
 import com.epam.gym.web.RequestTransactionFilter;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Bean;
+import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
+import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -15,11 +16,11 @@ import org.springframework.validation.Validator;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 
 import java.util.List;
 
 @Configuration
+@SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 @EnableWebMvc
 @ComponentScan("com.epam.gym.web")
 public class RestWebConfig implements WebMvcConfigurer {
@@ -29,7 +30,7 @@ public class RestWebConfig implements WebMvcConfigurer {
         var registration = new FilterRegistrationBean<RequestTransactionFilter>();
         registration.setFilter(new RequestTransactionFilter());
         registration.addUrlPatterns("/*");
-        registration.setOrder(1);
+        registration.setOrder(-200);
         return registration;
     }
 
@@ -43,11 +44,6 @@ public class RestWebConfig implements WebMvcConfigurer {
     @Override
     public Validator getValidator() {
         return validator();
-    }
-
-    @Override
-    public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
-        resolvers.add(new CredentialsArgumentResolver());
     }
 
     @Override

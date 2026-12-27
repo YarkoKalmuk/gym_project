@@ -1,64 +1,41 @@
 package com.epam.gym.web.controller;
 
-import com.epam.gym.facade.GymFacade;
 import com.epam.gym.model.Credentials;
 import com.epam.gym.model.Role;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Objects;
 
 final class RestCredentials {
-    private static final String BASIC_PREFIX = "Basic ";
-
     private RestCredentials() {
     }
 
-    static Credentials fromAuthorization(String authorization) {
-        if (authorization == null || !authorization.regionMatches(true, 0,
-                BASIC_PREFIX, 0, BASIC_PREFIX.length())) {
-            throw new SecurityException("Authentication is required");
+    static Credentials requireRole(Authentication authentication, String username, Role role) {
+        if (!hasRole(authentication, role) || !Objects.equals(username, authentication.getName())) {
+            throw new AccessDeniedException("Access denied");
         }
-        String decoded;
-        try {
-            decoded = new String(Base64.getDecoder().decode(authorization.substring(BASIC_PREFIX.length())),
-                    StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException exception) {
-            throw new SecurityException("Invalid credentials or access denied");
-        }
-        int separator = decoded.indexOf(':');
-        if (separator < 1 || separator == decoded.length() - 1) {
-            throw new SecurityException("Invalid credentials or access denied");
-        }
-        return new Credentials(decoded.substring(0, separator), decoded.substring(separator + 1));
+        return caller(authentication);
     }
 
-    static void requirePathOwner(String username, Credentials credentials) {
-        if (!Objects.equals(username, credentials.username())) {
-            throw new SecurityException("Invalid credentials or access denied");
+    static Credentials requireParticipant(Authentication authentication, String traineeUsername,
+                                          String trainerUsername) {
+        boolean participant = hasRole(authentication, Role.TRAINEE)
+                && Objects.equals(authentication.getName(), traineeUsername)
+                || hasRole(authentication, Role.TRAINER)
+                && Objects.equals(authentication.getName(), trainerUsername);
+        if (!participant) {
+            throw new AccessDeniedException("Access denied");
         }
+        return caller(authentication);
     }
 
-    static void requireRole(Credentials credentials, String username, Role role, GymFacade gym) {
-        requirePathOwner(username, credentials);
-        boolean matches = role == Role.TRAINEE ? gym.matchesTrainee(credentials) : gym.matchesTrainer(credentials);
-        if (!matches) {
-            throw new SecurityException("Invalid credentials or access denied");
-        }
+    static Credentials caller(Authentication authentication) {
+        return new Credentials(authentication.getName(), null);
     }
 
-    static void requireAny(Credentials credentials, GymFacade gym) {
-        if (!gym.matchesAny(credentials)) {
-            throw new SecurityException("Invalid credentials or access denied");
-        }
-    }
-
-    static void requireParticipant(Credentials credentials, String traineeUsername,
-                                   String trainerUsername, GymFacade gym) {
-        boolean matches = Objects.equals(credentials.username(), traineeUsername) ? gym.matchesTrainee(credentials)
-                : Objects.equals(credentials.username(), trainerUsername) && gym.matchesTrainer(credentials);
-        if (!matches) {
-            throw new SecurityException("Invalid credentials or access denied");
-        }
+    private static boolean hasRole(Authentication authentication, Role role) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role.name()));
     }
 }
